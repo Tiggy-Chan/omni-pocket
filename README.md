@@ -195,10 +195,10 @@ Omni Pocket is free, open-source, and offline-first. If you'd like to support on
 Join the Omni Pocket QQ community for release updates, on-device testing, model compatibility notes, and user discussion.
 
 <p align="center">
-  <img src="docs/assets/community-qr.jpg" width="280" alt="Omni Pocket QQ group QR code — omni-pocket交流群, group 1128661823" />
+  <img src="docs/assets/community-qr.jpg" width="280" alt="Omni Pocket QQ group QR code — Tiggy_Chan的小窝, group 1128661823" />
 </p>
 
 <p align="center">
-  <strong>QQ group: omni-pocket交流群 · 1128661823</strong><br />
+  <strong>QQ group: Tiggy_Chan的小窝 · 1128661823</strong><br />
   Scan the QR code to join the discussion.
 </p>
