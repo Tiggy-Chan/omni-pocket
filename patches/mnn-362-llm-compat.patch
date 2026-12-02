@@ -1,0 +1,326 @@
+diff --git a/transformers/llm/engine/include/llm/llm.hpp b/transformers/llm/engine/include/llm/llm.hpp
+index ead27da..17caa1a 100644
+--- a/transformers/llm/engine/include/llm/llm.hpp
++++ b/transformers/llm/engine/include/llm/llm.hpp
+@@ -202,10 +202,11 @@ public:
+     // tokenier function
+     bool is_stop(int token);
+     std::string tokenizer_decode(int token);
+-    virtual std::vector<int> tokenizer_encode(const std::string& query);
++    virtual std::vector<int> tokenizer_encode(const std::string& query, bool add_special_tokens = true);
+     friend class Pipeline;
+-    virtual std::vector<int> tokenizer_encode(const MultimodalPrompt& multimodal_input);
++    virtual std::vector<int> tokenizer_encode(const MultimodalPrompt& multimodal_input, bool add_special_tokens = true);
+     // ptompt functions
++    bool has_chat_template() const;
+     std::string apply_chat_template(const std::string& user_content) const;
+     std::string apply_chat_template(const ChatMessages& chat_prompts) const;
+     void response(const MultimodalPrompt& multimodal_input,
+diff --git a/transformers/llm/engine/src/llm.cpp b/transformers/llm/engine/src/llm.cpp
+index 5be29bc..3f2b56d 100644
+--- a/transformers/llm/engine/src/llm.cpp
++++ b/transformers/llm/engine/src/llm.cpp
+@@ -111,26 +111,23 @@ std::string Llm::dump_config() {
+ void Llm::setChatTemplate() {
+     if (!mTokenizer || !mConfig->config_.contains("jinja")) return;
+     auto jinja = mConfig->config_["jinja"];
++
++    auto context = ujson::json::object();
++    if (jinja.contains("bos") && jinja["bos"].is_string()) {
++        context["bos_token"] = jinja["bos"];
++    }
++    if (jinja.contains("context") && jinja["context"].is_object()) {
++        context.merge(jinja["context"]);
++    }
++    if (mConfig->config_.contains("asr_language")) {
++        context["asr_language"] = mConfig->asr_language();
++    }
++
+     if (jinja.contains("chat_template")) {
+-        ujson::json context_json = jinja.contains("context") ? jinja["context"] : ujson::json::object();
+-        if (!context_json.is_object()) {
+-            context_json = ujson::json::object();
+-        }
+-        if (mConfig->config_.contains("asr_language")) {
+-            context_json["asr_language"] = mConfig->asr_language();
+-        }
+         mTokenizer->set_chat_template(jinja["chat_template"].get<std::string>(), jinja.value("eos", ""),
+-                                      context_json.dump());
+-    }
+-    if (jinja.contains("context") || mConfig->config_.contains("asr_language")) {
+-        ujson::json context_json = jinja.contains("context") ? jinja["context"] : ujson::json::object();
+-        if (!context_json.is_object()) {
+-            context_json = ujson::json::object();
+-        }
+-        if (mConfig->config_.contains("asr_language")) {
+-            context_json["asr_language"] = mConfig->asr_language();
+-        }
+-        mTokenizer->set_chat_template_context(context_json.dump());
++                                      context.dump());
++    } else if (jinja.contains("bos") || jinja.contains("context") || mConfig->config_.contains("asr_language")) {
++        mTokenizer->set_chat_template_context(context.dump());
+     }
+ }
+ 
+@@ -1066,6 +1063,10 @@ std::vector<int> Llm::generate(const std::vector<int>& input_ids, int max_tokens
+     return mContext->output_tokens;
+ }
+ 
++bool Llm::has_chat_template() const {
++    return mTokenizer && !mTokenizer->chat_template().empty();
++}
++
+ std::string Llm::apply_chat_template(const std::string& user_content) const {
+     return mTokenizer->apply_chat_template(user_content, mConfig->system_prompt());
+ }
+@@ -1074,12 +1075,12 @@ std::string Llm::apply_chat_template(const ChatMessages& chat_prompts) const {
+     return mTokenizer->apply_chat_template(chat_prompts, true);
+ }
+ 
+-std::vector<int> Llm::tokenizer_encode(const std::string& user_content) {
+-    return mTokenizer->encode(user_content);
++std::vector<int> Llm::tokenizer_encode(const std::string& user_content, bool add_special_tokens) {
++    return mTokenizer->encode(user_content, add_special_tokens);
+ }
+ 
+-std::vector<int> Llm::tokenizer_encode(const MultimodalPrompt& multimodal_input) {
+-    return mTokenizer->encode(multimodal_input.prompt_template);
++std::vector<int> Llm::tokenizer_encode(const MultimodalPrompt& multimodal_input, bool add_special_tokens) {
++    return Llm::tokenizer_encode(multimodal_input.prompt_template, add_special_tokens);
+ }
+ 
+ void Llm::response(const MultimodalPrompt& multimodal_input,
+@@ -1090,7 +1091,8 @@ void Llm::response(const MultimodalPrompt& multimodal_input,
+     if (mConfig->use_template()) {
+         multimodal_input_copy.prompt_template = apply_chat_template(multimodal_input_copy.prompt_template);
+     }
+-    std::vector<int> input_ids = tokenizer_encode(multimodal_input_copy);
++    const bool add_special_tokens = !mConfig->use_template() || mTokenizer->chat_template().empty();
++    std::vector<int> input_ids = tokenizer_encode(multimodal_input_copy, add_special_tokens);
+     response(input_ids, os, end_with, max_new_tokens);
+ }
+ 
+@@ -1209,13 +1211,16 @@ void Llm::response(const std::string& user_content, std::ostream* os, const char
+     CHECK_LLM_RUNNING(mContext);
+     MNN::Express::ExecutorScope s(mExecutor);
+     auto prompt = user_content;
++    bool add_special_tokens = true;
+     if (mConfig->use_template()) {
+         prompt = apply_chat_template(user_content);
+         if (prompt.empty()) {
+             prompt = user_content;
++        } else {
++            add_special_tokens = mTokenizer->chat_template().empty();
+         }
+     }
+-    std::vector<int> input_ids = tokenizer_encode(prompt);
++    std::vector<int> input_ids = tokenizer_encode(prompt, add_special_tokens);
+     if (input_ids.empty()) {
+         MNN_ERROR("[Error]: empty input_ids after tokenizer_encode in Llm::response(text)\n");
+         mContext->status = LlmStatus::INTERNAL_ERROR;
+@@ -1231,6 +1236,7 @@ void Llm::response(const ChatMessages& chat_prompts, std::ostream* os, const cha
+         return;
+     }
+     std::string prompt = apply_chat_template(chat_prompts);
++    const bool add_special_tokens = mTokenizer->chat_template().empty();
+ 
+     // Prompt cache: compare current prompt text against the previous turn's to
+     // find the common prefix, then only tokenize and prefill the new suffix.
+@@ -1255,7 +1261,7 @@ void Llm::response(const ChatMessages& chat_prompts, std::ostream* os, const cha
+                 mContext->history_tokens.clear();
+             }
+             mMeta->remove = mMeta->previous;
+-            std::vector<int> input_ids = tokenizer_encode(prompt);
++            std::vector<int> input_ids = tokenizer_encode(prompt, add_special_tokens);
+             size_t history_before = input_ids.size(); // generate() pushes these first
+             response(input_ids, os, end_with, max_new_tokens);
+             if (mConfig->prompt_cache()) {
+@@ -1266,15 +1272,9 @@ void Llm::response(const ChatMessages& chat_prompts, std::ostream* os, const cha
+ 
+         // Tokenize the full prompt and split at a token boundary rather than
+         // tokenizing a text substring (which can land mid-token for BPE/UTF-8).
+-        std::vector<int> full_tokens = tokenizer_encode(prompt);
+-        // Detect prefix token count (BOS, etc.) by encoding an empty string.
+-        // tokenizer_encode("") returns only the prefix tokens that are
+-        // automatically prepended to every input (e.g., <|begin_of_text|>).
+-        // This count is used to skip prefix tokens when mapping text
+-        // positions to token indices, since they don't correspond to any
+-        // prompt text bytes. Assumption: prefix tokens are constant across
+-        // inputs for a given tokenizer configuration.
+-        size_t prefix_count = tokenizer_encode("").size();
++        std::vector<int> full_tokens = tokenizer_encode(prompt, add_special_tokens);
++        // Template control tokens correspond to text bytes; only skip automatically inserted tokens.
++        size_t prefix_count = tokenizer_encode("", add_special_tokens).size();
+         size_t char_pos = 0;
+         size_t token_split = prefix_count; // start after prefix tokens
+         for (size_t i = prefix_count; i < full_tokens.size(); i++) {
+@@ -1331,7 +1331,7 @@ void Llm::response(const ChatMessages& chat_prompts, std::ostream* os, const cha
+             }
+             mMeta->remove = mMeta->previous;
+         }
+-        std::vector<int> input_ids = tokenizer_encode(prompt);
++        std::vector<int> input_ids = tokenizer_encode(prompt, add_special_tokens);
+         // history_before accounts for input_ids that generate() pushes first
+         size_t history_before = input_ids.size();
+         response(input_ids, os, end_with, max_new_tokens);
+diff --git a/transformers/llm/engine/src/omni.cpp b/transformers/llm/engine/src/omni.cpp
+index b4863c9..47bd10e 100644
+--- a/transformers/llm/engine/src/omni.cpp
++++ b/transformers/llm/engine/src/omni.cpp
+@@ -1963,7 +1963,7 @@ void Omni::addPositionIds(int t, int h, int w) {
+     }
+ }
+ 
+-std::vector<int> Omni::tokenizer_encode(const MultimodalPrompt& multimodal_input) {
++std::vector<int> Omni::tokenizer_encode(const MultimodalPrompt& multimodal_input, bool add_special_tokens) {
+     std::string prompt = multimodal_input.prompt_template;
+     std::regex multimode_regex(kOmniMultimodalRegex);
+     std::string::const_iterator searchStart(prompt.cbegin());
+@@ -2002,7 +2002,7 @@ std::vector<int> Omni::tokenizer_encode(const MultimodalPrompt& multimodal_input
+         addPositionIds(txt_ids.size());
+         ids.insert(ids.end(), txt_ids.begin(), txt_ids.end());
+     }
+-    const auto postProcessorInfo = mTokenizer->post_process(ids);
++    const auto postProcessorInfo = add_special_tokens ? mTokenizer->post_process(ids) : Tokenizer::PostProcessorInfo();
+     const auto positionIdsDims = mModule->getInfo()->inputs[2].dim;
+     if (positionIdsDims[0] != 1) {
+         if (!postProcessorInfo.has_single_sequence_a) {
+@@ -2017,10 +2017,10 @@ std::vector<int> Omni::tokenizer_encode(const MultimodalPrompt& multimodal_input
+     return ids;
+ }
+ 
+-std::vector<int> Omni::tokenizer_encode(const std::string& prompt) {
++std::vector<int> Omni::tokenizer_encode(const std::string& prompt, bool add_special_tokens) {
+     MultimodalPrompt multimodal_input;
+     multimodal_input.prompt_template = prompt;
+-    return tokenizer_encode(multimodal_input);
++    return tokenizer_encode(multimodal_input, add_special_tokens);
+ }
+ 
+ std::vector<int> Omni::processImageContent(const std::string& content, const std::map<std::string, PromptImagePart>& images) {
+diff --git a/transformers/llm/engine/src/omni.hpp b/transformers/llm/engine/src/omni.hpp
+index 87f5746..dd03573 100644
+--- a/transformers/llm/engine/src/omni.hpp
++++ b/transformers/llm/engine/src/omni.hpp
+@@ -190,8 +190,9 @@ public:
+     virtual bool load() override;
+     virtual std::vector<Express::VARP> forwardRaw(Express::VARP hiddenState, Express::VARP mask, Express::VARP inputPos,
+                                                   Express::VARPS extraArgs = {}) override;
+-    virtual std::vector<int> tokenizer_encode(const std::string& query) override;
+-    virtual std::vector<int> tokenizer_encode(const MultimodalPrompt& multimodal_input) override;
++    virtual std::vector<int> tokenizer_encode(const std::string& query, bool add_special_tokens = true) override;
++    virtual std::vector<int> tokenizer_encode(const MultimodalPrompt& multimodal_input,
++                                              bool add_special_tokens = true) override;
+     virtual Express::VARP embedding(const std::vector<int>& input_ids) override;
+     virtual Express::VARP gen_attention_mask(int seq_len) override;
+     virtual Express::VARP gen_position_ids(int seq_len) override;
+diff --git a/transformers/llm/engine/src/tokenizer/jinja.hpp b/transformers/llm/engine/src/tokenizer/jinja.hpp
+index 6aab193..3a45573 100644
+--- a/transformers/llm/engine/src/tokenizer/jinja.hpp
++++ b/transformers/llm/engine/src/tokenizer/jinja.hpp
+@@ -826,6 +826,17 @@ struct CallExpr : Expr {
+     std::string dump() const override { return func_name + "(...)"; }
+ };
+ 
++static json dict_items(const json& obj) {
++    json arr = json::array();
++    for (json::const_iterator it = obj.begin(); it != obj.end(); ++it) {
++        json pair = json::array();
++        pair.push_back(it.key());
++        pair.push_back(it.value());
++        arr.push_back(pair);
++    }
++    return arr;
++}
++
+ struct MethodCallExpr : Expr {
+     std::unique_ptr<Expr> object;
+     std::string method;
+@@ -902,6 +913,16 @@ struct MethodCallExpr : Expr {
+                      return res;
+                  }
+             }
++        } else if (obj_val.is_object() && !is_undefined(obj_val)) {
++            if (method == "get" && !args.empty()) {
++                json key = args[0]->evaluate(context);
++                if (key.is_string() && obj_val.contains(key.get<std::string>())) {
++                    return obj_val[key.get<std::string>()];
++                }
++                return args.size() > 1 ? args[1]->evaluate(context) : json(nullptr);
++            } else if (method == "items") {
++                return dict_items(obj_val);
++            }
+         }
+         return "";
+     }
+@@ -956,17 +977,7 @@ struct FilterExpr : Expr {
+                 return s.substr(start, end - start + 1);
+             }
+         } else if (name == "items") {
+-             if (val.is_object()) {
+-                 json arr = json::array();
+-                  for (json::const_iterator it = val.begin(); it != val.end(); ++it) {
+-                      json pair = json::array();
+-                      pair.push_back(it.key());
+-                      pair.push_back(it.value());
+-                      arr.push_back(pair);
+-                  }
+-                 return arr;
+-             }
+-             return json::array();
++            return val.is_object() ? dict_items(val) : json::array();
+         } else if (name == "lower") {
+              if (val.is_string()) {
+                  std::string s = val.get<std::string>();
+diff --git a/transformers/llm/engine/src/tokenizer/tokenizer.cpp b/transformers/llm/engine/src/tokenizer/tokenizer.cpp
+index df5430c..8b42f80 100644
+--- a/transformers/llm/engine/src/tokenizer/tokenizer.cpp
++++ b/transformers/llm/engine/src/tokenizer/tokenizer.cpp
+@@ -194,6 +194,8 @@ void Tokenizer::cache_special_tokens() {
+ 
+ Tokenizer::PostProcessorInfo Tokenizer::apply_post_processor(std::vector<int>& ids) const {
+     PostProcessorInfo info;
++    ids.insert(ids.begin(), prefix_tokens_.begin(), prefix_tokens_.end());
++    info.prefix_size = prefix_tokens_.size();
+     if (post_single_ops_.empty()) {
+         return info;
+     }
+@@ -217,13 +219,14 @@ Tokenizer::PostProcessorInfo Tokenizer::apply_post_processor(std::vector<int>& i
+     info.has_single_sequence_a = sequence_a_count == 1;
+     if (info.has_single_sequence_a) {
+         info.suffix_size = processed.size() - info.prefix_size - base_ids.size();
++        info.prefix_size += prefix_tokens_.size();
+     }
+     ids.swap(processed);
+     return info;
+ }
+ 
+-std::vector<int> Tokenizer::encode(const std::string& str, bool with_post_processor) {
+-    std::vector<int> ids = prefix_tokens_;
++std::vector<int> Tokenizer::encode(const std::string& str, bool add_special_tokens) {
++    std::vector<int> ids;
+     if (special_tokens_cache_.empty() && !special_tokens_.empty()) {
+         cache_special_tokens();
+     }
+@@ -253,7 +256,7 @@ std::vector<int> Tokenizer::encode(const std::string& str, bool with_post_proces
+     } else {
+         encode(str, ids);
+     }
+-    if (with_post_processor) {
++    if (add_special_tokens) {
+         apply_post_processor(ids);
+     }
+     return ids;
+diff --git a/transformers/llm/engine/src/tokenizer/tokenizer.hpp b/transformers/llm/engine/src/tokenizer/tokenizer.hpp
+index 0978d69..f580a69 100644
+--- a/transformers/llm/engine/src/tokenizer/tokenizer.hpp
++++ b/transformers/llm/engine/src/tokenizer/tokenizer.hpp
+@@ -153,7 +153,7 @@ public:
+     MNN_PUBLIC static Tokenizer* createTokenizer(const std::string& filename);
+     bool is_stop(int token);
+     bool is_special(int token);
+-    MNN_PUBLIC std::vector<int> encode(const std::string& str, bool with_post_processor = true);
++    MNN_PUBLIC std::vector<int> encode(const std::string& str, bool add_special_tokens = true);
+     PostProcessorInfo post_process(std::vector<int>& ids) const { return apply_post_processor(ids); }
+     virtual std::string decode(int id) = 0;
+     virtual std::string decode(const std::vector<int>& ids);

@@ -33,12 +33,42 @@ namespace {
 
 constexpr char kLogTag[] = "OmniLlamaChat";
 constexpr char kReplacement[] = "\xEF\xBF\xBD";
-constexpr int32_t kBatchSize = 512;
+constexpr int32_t kDefaultBatchSize = 512;
+constexpr int32_t kCompactBatchSize = 256;
+constexpr size_t kMaxHexagonSessions = 4;
+constexpr uint64_t kHexagonSafeBytesPerSession = 2200ULL * 1024ULL * 1024ULL;
+constexpr uint64_t kHexagonMaxBytesPerSession = 2650ULL * 1024ULL * 1024ULL;
+
+std::mutex gLastErrorMutex;
+std::string gLastNativeError;
+
+void ClearLastNativeError() {
+    std::lock_guard<std::mutex> lock(gLastErrorMutex);
+    gLastNativeError.clear();
+}
+
+std::string TakeLastNativeError() {
+    std::lock_guard<std::mutex> lock(gLastErrorMutex);
+    std::string out = gLastNativeError;
+    while (!out.empty() && (out.back() == '\n' || out.back() == '\r' || out.back() == ' ')) {
+        out.pop_back();
+    }
+    if (out.size() > 220) {
+        out = out.substr(out.size() - 220);
+    }
+    return out;
+}
 
 void LlamaAndroidLog(ggml_log_level level, const char* text, void*) {
     if (text == nullptr || text[0] == '\0') return;
     if (level == GGML_LOG_LEVEL_ERROR) {
         __android_log_print(ANDROID_LOG_ERROR, kLogTag, "%s", text);
+        std::string line(text);
+        while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.pop_back();
+        if (!line.empty()) {
+            std::lock_guard<std::mutex> lock(gLastErrorMutex);
+            gLastNativeError = std::move(line);
+        }
     } else if (level == GGML_LOG_LEVEL_WARN) {
         __android_log_print(ANDROID_LOG_WARN, kLogTag, "%s", text);
     } else if (level == GGML_LOG_LEVEL_INFO &&
@@ -133,7 +163,8 @@ bool ProbeHexagonFastRpcAvailable() {
     return available;
 }
 
-ggml_backend_dev_t FindBackendDevice(GgufBackendPref pref) {
+std::vector<ggml_backend_dev_t> CollectBackendDevices(GgufBackendPref pref) {
+    std::vector<ggml_backend_dev_t> devices;
     const size_t count = ggml_backend_dev_count();
     for (size_t i = 0; i < count; ++i) {
         ggml_backend_dev_t dev = ggml_backend_dev_get(i);
@@ -145,19 +176,19 @@ ggml_backend_dev_t FindBackendDevice(GgufBackendPref pref) {
             case GgufBackendPref::Vulkan:
                 if ((type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU) &&
                     (StartsWithCaseInsensitive(name, "Vulkan") || ContainsCaseInsensitive(desc, "Vulkan"))) {
-                    return dev;
+                    devices.push_back(dev);
                 }
                 break;
             case GgufBackendPref::OpenCl:
                 if ((type == GGML_BACKEND_DEVICE_TYPE_GPU || type == GGML_BACKEND_DEVICE_TYPE_IGPU) &&
                     (ContainsCaseInsensitive(name, "OpenCL") || ContainsCaseInsensitive(desc, "OpenCL"))) {
-                    return dev;
+                    devices.push_back(dev);
                 }
                 break;
             case GgufBackendPref::HexagonNpu:
                 if (StartsWithCaseInsensitive(name, "HTP") || ContainsCaseInsensitive(name, "Hexagon") ||
                     ContainsCaseInsensitive(desc, "Hexagon")) {
-                    return dev;
+                    devices.push_back(dev);
                 }
                 break;
             case GgufBackendPref::Auto:
@@ -165,7 +196,12 @@ ggml_backend_dev_t FindBackendDevice(GgufBackendPref pref) {
                 break;
         }
     }
-    return nullptr;
+    return devices;
+}
+
+ggml_backend_dev_t FindBackendDevice(GgufBackendPref pref) {
+    auto devices = CollectBackendDevices(pref);
+    return devices.empty() ? nullptr : devices.front();
 }
 
 void EnsureLlamaRuntimeInitialized() {
@@ -466,6 +502,7 @@ struct LlamaChatSession::Impl {
     std::atomic<int> trainContextTokens{0};
     int threadCount = 4;
     int kvQuantMode = 0;
+    int32_t batchSize = kDefaultBatchSize;
     std::string loadedModelPath;
     std::string activeBackendLabel = "CPU";
     std::string conversationId;
@@ -474,23 +511,41 @@ struct LlamaChatSession::Impl {
     std::atomic<bool> cancelled{false};
     std::mutex executionMutex;
 
-    ~Impl() { Clear(); }
+    ~Impl() noexcept { Clear(); }
 
-    void Clear() {
+    void Clear() noexcept {
 #if defined(OMNI_LLAMA_HAS_MTMD)
-        if (mtmdCtx != nullptr) {
-            mtmd_free(mtmdCtx);
+        if (mtmd_context* mc = mtmdCtx; mc != nullptr) {
             mtmdCtx = nullptr;
+            try {
+                mtmd_free(mc);
+            } catch (const std::exception& e) {
+                __android_log_print(ANDROID_LOG_WARN, kLogTag, "mtmd_free exception suppressed: %s", e.what());
+            } catch (...) {
+                __android_log_print(ANDROID_LOG_WARN, kLogTag, "mtmd_free unknown exception suppressed");
+            }
         }
 #endif
         hasVision.store(false);
-        if (context != nullptr) {
-            llama_free(context);
+        if (llama_context* ctx = context; ctx != nullptr) {
             context = nullptr;
+            try {
+                llama_free(ctx);
+            } catch (const std::exception& e) {
+                __android_log_print(ANDROID_LOG_WARN, kLogTag, "llama_free exception suppressed: %s", e.what());
+            } catch (...) {
+                __android_log_print(ANDROID_LOG_WARN, kLogTag, "llama_free unknown exception suppressed");
+            }
         }
-        if (model != nullptr) {
-            llama_model_free(model);
+        if (llama_model* mdl = model; mdl != nullptr) {
             model = nullptr;
+            try {
+                llama_model_free(mdl);
+            } catch (const std::exception& e) {
+                __android_log_print(ANDROID_LOG_WARN, kLogTag, "llama_model_free exception suppressed: %s", e.what());
+            } catch (...) {
+                __android_log_print(ANDROID_LOG_WARN, kLogTag, "llama_model_free unknown exception suppressed");
+            }
         }
         vocab = nullptr;
         conversationId.clear();
@@ -610,14 +665,15 @@ struct LlamaChatSession::Impl {
 
     bool DecodeTokens(const llama_token* tokens, size_t count, int32_t startPos, std::string& error) {
         try {
-            BatchGuard guard(kBatchSize);
+            const int32_t maxChunk = std::max<int32_t>(32, batchSize);
+            BatchGuard guard(maxChunk);
             llama_batch& batch = guard.batch;
             size_t offset = 0;
             while (offset < count) {
                 if (cancelled.load()) {
                     return false;
                 }
-                const size_t chunk = std::min<size_t>(static_cast<size_t>(kBatchSize), count - offset);
+                const size_t chunk = std::min<size_t>(static_cast<size_t>(maxChunk), count - offset);
                 batch.n_tokens = static_cast<int32_t>(chunk);
                 for (size_t i = 0; i < chunk; ++i) {
                     batch.token[i] = tokens[offset + i];
@@ -631,7 +687,9 @@ struct LlamaChatSession::Impl {
                     return false;
                 }
                 if (status != 0) {
-                    error = "GGUF 推理前向计算失败（状态码 " + std::to_string(status) + "）";
+                    const std::string detail = TakeLastNativeError();
+                    error = "GGUF 推理前向计算失败（状态码 " + std::to_string(status) + "）" +
+                            (detail.empty() ? "" : ("：" + detail));
                     return false;
                 }
                 offset += chunk;
@@ -675,6 +733,9 @@ void LlamaChatSession::ConfigureHexagon(const std::string& skelDir, const std::s
     if (!powerMode.empty()) {
         setenv("GGML_HEXAGON_POWER_MODE", powerMode.c_str(), 1);
     }
+    // Enable up to 4 virtual HTP sessions on Snapdragon v75+ (v73/older automatically clamp to 1 in ggml-hexagon).
+    // Layer-splitting across 4 virtual sessions expands total cDSP IOVA capacity from ~3.1 GiB to ~12 GiB.
+    setenv("GGML_HEXAGON_DEVICES", "4", 0);
 }
 
 BackendCapabilities LlamaChatSession::ProbeBackends() {
@@ -742,6 +803,7 @@ bool LlamaChatSession::Load(const std::string& modelPath, int threadCount, int c
         return false;
     }
     try {
+        ClearLastNativeError();
         impl_->Clear();
         EnsureLlamaRuntimeInitialized();
 
@@ -749,8 +811,9 @@ bool LlamaChatSession::Load(const std::string& modelPath, int threadCount, int c
             ? static_cast<GgufBackendPref>(backendPrefRaw)
             : GgufBackendPref::Auto;
 
+        const uint64_t modelFileBytes = std::filesystem::file_size(modelPath, ec);
         auto modelParams = llama_model_default_params();
-        ggml_backend_dev_t selectedDevs[2] = {nullptr, nullptr};
+        std::vector<ggml_backend_dev_t> selectedDevs;
         bool offloadActive = false;
         std::string backendLabel =
 #if defined(OMNI_LLAMA_HAS_KLEIDIAI)
@@ -760,8 +823,8 @@ bool LlamaChatSession::Load(const std::string& modelPath, int threadCount, int c
 #endif
 
         if (pref == GgufBackendPref::Vulkan || pref == GgufBackendPref::OpenCl || pref == GgufBackendPref::HexagonNpu) {
-            ggml_backend_dev_t target = FindBackendDevice(pref);
-            if (target == nullptr) {
+            auto matched = CollectBackendDevices(pref);
+            if (matched.empty()) {
                 if (pref == GgufBackendPref::HexagonNpu) {
                     error = ProbeHexagonFastRpcAvailable()
                         ? "当前公开版未内嵌高通 Hexagon HTP 算子库（需 Hexagon SDK 实验构建）"
@@ -773,14 +836,39 @@ bool LlamaChatSession::Load(const std::string& modelPath, int threadCount, int c
                 }
                 return false;
             }
-            selectedDevs[0] = target;
-            modelParams.devices = selectedDevs;
-            modelParams.n_gpu_layers = -1;
-            offloadActive = true;
-            const char* prefix = pref == GgufBackendPref::Vulkan
-                ? "Vulkan"
-                : (pref == GgufBackendPref::OpenCl ? "OpenCL" : "Hexagon HTP");
-            backendLabel = std::string(prefix) + " · " + DeviceDisplayLabel(target, prefix);
+            if (pref == GgufBackendPref::HexagonNpu) {
+                const size_t availSessions = std::min(matched.size(), kMaxHexagonSessions);
+                const uint64_t maxSafeBytes = static_cast<uint64_t>(availSessions) * kHexagonMaxBytesPerSession;
+                if (!ec && modelFileBytes > maxSafeBytes) {
+                    error = "模型体积超过当前 Hexagon NPU 虚拟会话容量上限（" +
+                            std::to_string(availSessions) + " 会话），将自动回退 CPU 运行";
+                    return false;
+                }
+                size_t neededSessions = 1;
+                if (!ec && modelFileBytes > kHexagonSafeBytesPerSession) {
+                    neededSessions = static_cast<size_t>(
+                        (modelFileBytes + kHexagonSafeBytesPerSession - 1) / kHexagonSafeBytesPerSession);
+                    neededSessions = std::clamp<size_t>(neededSessions, 1, availSessions);
+                }
+                for (size_t i = 0; i < neededSessions; ++i) {
+                    selectedDevs.push_back(matched[i]);
+                }
+                selectedDevs.push_back(nullptr);
+                modelParams.devices = selectedDevs.data();
+                modelParams.split_mode = neededSessions > 1 ? LLAMA_SPLIT_MODE_LAYER : LLAMA_SPLIT_MODE_NONE;
+                modelParams.n_gpu_layers = -1;
+                offloadActive = true;
+                backendLabel = "Hexagon HTP · " + DeviceDisplayLabel(matched.front(), "Hexagon") +
+                               (neededSessions > 1 ? (" (" + std::to_string(neededSessions) + "×会话)") : "");
+            } else {
+                selectedDevs.push_back(matched.front());
+                selectedDevs.push_back(nullptr);
+                modelParams.devices = selectedDevs.data();
+                modelParams.n_gpu_layers = -1;
+                offloadActive = true;
+                const char* prefix = (pref == GgufBackendPref::Vulkan) ? "Vulkan" : "OpenCL";
+                backendLabel = std::string(prefix) + " · " + DeviceDisplayLabel(matched.front(), prefix);
+            }
         } else {
             // Auto & Cpu: run on CPU (KleidiAI + FP16) which delivers the highest decode stability
             // and lowest driver-fault risk across Snapdragon/Dimensity/Exynos quantizations.
@@ -796,7 +884,13 @@ bool LlamaChatSession::Load(const std::string& modelPath, int threadCount, int c
 
         impl_->model = llama_model_load_from_file(modelPath.c_str(), modelParams);
         if (impl_->model == nullptr) {
-            error = impl_->cancelled.load() ? "模型加载已取消" : "GGUF 模型加载失败，请检查文件完整性和可用内存";
+            if (impl_->cancelled.load()) {
+                error = "模型加载已取消";
+            } else {
+                const std::string detail = TakeLastNativeError();
+                error = "GGUF 模型加载失败" +
+                        (detail.empty() ? "，请检查模型文件完整性和可用内存" : ("：" + detail));
+            }
             return false;
         }
         impl_->vocab = llama_model_get_vocab(impl_->model);
@@ -808,49 +902,100 @@ bool LlamaChatSession::Load(const std::string& modelPath, int threadCount, int c
 
         const int trainCtx = llama_model_n_ctx_train(impl_->model);
         impl_->trainContextTokens = trainCtx;
-        const int effectiveCtx = trainCtx > 0 ? std::min(contextTokens, std::max(512, trainCtx)) : contextTokens;
+        int effectiveCtx = trainCtx > 0 ? std::min(contextTokens, std::max(512, trainCtx)) : contextTokens;
 
         const int perfThreads = DetectRecommendedPerfThreads();
         // Use performance core count for batched prompt prefill (pp) even when decode uses fewer threads.
         const int batchThreads = std::clamp(std::max(threadCount, perfThreads), 2, 8);
 
-        auto ctxParams = llama_context_default_params();
-        ctxParams.n_ctx = static_cast<uint32_t>(effectiveCtx);
-        ctxParams.n_batch = static_cast<uint32_t>(kBatchSize);
-        ctxParams.n_ubatch = static_cast<uint32_t>(kBatchSize);
-        ctxParams.n_threads = threadCount;
-        ctxParams.n_threads_batch = batchThreads;
-        ctxParams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
-        if (kvQuantMode == 1) {
-            ctxParams.type_k = GGML_TYPE_Q8_0;
-            ctxParams.type_v = GGML_TYPE_Q8_0;
-        } else if (kvQuantMode == 2) {
-            ctxParams.type_k = GGML_TYPE_Q4_0;
-            ctxParams.type_v = GGML_TYPE_Q4_0;
-        }
-        ctxParams.offload_kqv = offloadActive;
-        ctxParams.op_offload = offloadActive;
-        ctxParams.abort_callback = [](void* data) -> bool {
-            return static_cast<std::atomic<bool>*>(data)->load();
+        auto tryInitContext = [&](int ctxLen, int kvMode, int32_t batchLen) -> llama_context* {
+            auto cp = llama_context_default_params();
+            cp.n_ctx = static_cast<uint32_t>(ctxLen);
+            cp.n_batch = static_cast<uint32_t>(batchLen);
+            cp.n_ubatch = static_cast<uint32_t>(batchLen);
+            cp.n_threads = threadCount;
+            cp.n_threads_batch = batchThreads;
+            cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+            if (kvMode == 1) {
+                cp.type_k = GGML_TYPE_Q8_0;
+                cp.type_v = GGML_TYPE_Q8_0;
+            } else if (kvMode == 2) {
+                cp.type_k = GGML_TYPE_Q4_0;
+                cp.type_v = GGML_TYPE_Q4_0;
+            }
+            cp.offload_kqv = offloadActive;
+            cp.op_offload = offloadActive;
+            cp.abort_callback = [](void* data) -> bool {
+                return static_cast<std::atomic<bool>*>(data)->load();
+            };
+            cp.abort_callback_data = &impl_->cancelled;
+            return llama_init_from_model(impl_->model, cp);
         };
-        ctxParams.abort_callback_data = &impl_->cancelled;
 
-        impl_->context = llama_init_from_model(impl_->model, ctxParams);
-        if (impl_->context == nullptr && kvQuantMode != 0) {
-            // Some hybrid/SSM architectures only support F16 KV cache; retry cleanly with default F16.
-            ctxParams.type_k = GGML_TYPE_F16;
-            ctxParams.type_v = GGML_TYPE_F16;
-            impl_->context = llama_init_from_model(impl_->model, ctxParams);
+        int actualKvMode = kvQuantMode;
+        int32_t actualBatch = kDefaultBatchSize;
+        ClearLastNativeError();
+        impl_->context = tryInitContext(effectiveCtx, actualKvMode, actualBatch);
+
+        // Some hybrid/SSM architectures reject quantized KV cache; retry cleanly with F16 first.
+        if (impl_->context == nullptr && actualKvMode != 0) {
+            actualKvMode = 0;
+            impl_->context = tryInitContext(effectiveCtx, 0, actualBatch);
+        }
+        // On memory-constrained phones or large-vocab models (e.g. 130K vocab MiniCPM5),
+        // automatically try Q8_0 KV cache and compact batch size (256) before giving up.
+        if (impl_->context == nullptr && kvQuantMode == 0) {
+            actualKvMode = 1;
+            impl_->context = tryInitContext(effectiveCtx, 1, actualBatch);
         }
         if (impl_->context == nullptr) {
-            error = "无法创建 " + std::to_string(effectiveCtx) + " token 推理上下文，可用内存不足";
+            actualBatch = kCompactBatchSize;
+            impl_->context = tryInitContext(effectiveCtx, actualKvMode, actualBatch);
+            if (impl_->context == nullptr && actualKvMode != 0) {
+                actualKvMode = 0;
+                impl_->context = tryInitContext(effectiveCtx, 0, actualBatch);
+            }
+        }
+        // Progressive context step-down so large default context budgets never falsely block small models.
+        if (impl_->context == nullptr && effectiveCtx > 512) {
+            const int stepCandidates[] = {
+                std::min(effectiveCtx / 2, 8192),
+                4096,
+                2048,
+                1024,
+                512
+            };
+            for (int candidate : stepCandidates) {
+                if (candidate >= effectiveCtx || candidate < 512) continue;
+                int tryKv = (kvQuantMode == 0) ? 1 : kvQuantMode;
+                impl_->context = tryInitContext(candidate, tryKv, kCompactBatchSize);
+                if (impl_->context == nullptr && tryKv != 0) {
+                    tryKv = 0;
+                    impl_->context = tryInitContext(candidate, 0, kCompactBatchSize);
+                }
+                if (impl_->context != nullptr) {
+                    __android_log_print(ANDROID_LOG_WARN, kLogTag,
+                                        "Auto-adjusted context %d -> %d (kv=%d, batch=%d) to fit available RAM",
+                                        effectiveCtx, candidate, tryKv, kCompactBatchSize);
+                    effectiveCtx = candidate;
+                    actualKvMode = tryKv;
+                    actualBatch = kCompactBatchSize;
+                    break;
+                }
+            }
+        }
+        if (impl_->context == nullptr) {
+            const std::string detail = TakeLastNativeError();
+            error = "无法创建 " + std::to_string(effectiveCtx) + " token 推理上下文" +
+                    (detail.empty() ? "（可用内存不足或架构不兼容）" : ("：" + detail));
             impl_->Clear();
             return false;
         }
         llama_set_causal_attn(impl_->context, true);
         impl_->contextTokens = effectiveCtx;
         impl_->threadCount = threadCount;
-        impl_->kvQuantMode = kvQuantMode;
+        impl_->kvQuantMode = actualKvMode;
+        impl_->batchSize = actualBatch;
         impl_->loadedModelPath = modelPath;
         impl_->activeBackendLabel = backendLabel;
 #if defined(OMNI_LLAMA_HAS_MTMD)
@@ -860,7 +1005,7 @@ bool LlamaChatSession::Load(const std::string& modelPath, int threadCount, int c
                 mtmd_helper_log_set(LlamaAndroidLog, nullptr);
                 auto mparams = mtmd_context_params_default();
                 mparams.use_gpu = offloadActive;
-                mparams.device = offloadActive ? selectedDevs[0] : nullptr;
+                mparams.device = (offloadActive && !selectedDevs.empty()) ? selectedDevs.front() : nullptr;
                 mparams.n_threads = batchThreads;
                 mparams.print_timings = false;
                 mparams.warmup = false;
@@ -887,8 +1032,8 @@ bool LlamaChatSession::Load(const std::string& modelPath, int threadCount, int c
         }
 #endif
         __android_log_print(ANDROID_LOG_INFO, kLogTag,
-                            "Loaded GGUF model on [%s] n_ctx=%d threads=%d batch_threads=%d vision=%d",
-                            backendLabel.c_str(), effectiveCtx, threadCount, batchThreads,
+                            "Loaded GGUF model on [%s] n_ctx=%d kv=%d batch=%d threads=%d batch_threads=%d vision=%d",
+                            backendLabel.c_str(), effectiveCtx, actualKvMode, actualBatch, threadCount, batchThreads,
                             impl_->hasVision.load() ? 1 : 0);
         return true;
     } catch (const std::exception& e) {
@@ -926,6 +1071,7 @@ LlamaChatResult LlamaChatSession::Generate(
     const std::function<bool(const std::string&)>& onToken) {
     std::lock_guard<std::mutex> lock(impl_->executionMutex);
     impl_->cancelled.store(false);
+    ClearLastNativeError();
     LlamaChatResult result;
     if (impl_->model == nullptr || impl_->context == nullptr || impl_->vocab == nullptr) {
         result.error = "GGUF 模型尚未加载";
@@ -1043,7 +1189,7 @@ LlamaChatResult LlamaChatSession::Generate(
         try {
             evalRc = mtmd_helper_eval_chunks(
                 impl_->mtmdCtx, impl_->context, chunks.ptr.get(),
-                /*n_past=*/0, /*seq_id=*/0, /*n_batch=*/kBatchSize,
+                /*n_past=*/0, /*seq_id=*/0, /*n_batch=*/impl_->batchSize,
                 /*logits_last=*/true, &newNPast);
         } catch (const std::exception& e) {
             result.finish = LlamaChatFinish::Error;

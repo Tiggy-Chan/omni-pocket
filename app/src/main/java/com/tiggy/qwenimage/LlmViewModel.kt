@@ -773,6 +773,7 @@ class LlmViewModel(
                             val requestedBackend = snapshot.ggufBackend
                             var activeBackendPref = requestedBackend
                             var fellBackToCpu = false
+                            var fallbackReason: String? = null
                             var error = llamaEngine.load(
                                 modelFile = entry,
                                 modelKey = modelKey,
@@ -783,6 +784,7 @@ class LlmViewModel(
                                 mmprojFile = mmprojFile
                             )
                             if (error != null && activeBackendPref != GgufComputeBackend.Cpu && activeBackendPref != GgufComputeBackend.Auto && !cancelRequested) {
+                                fallbackReason = error
                                 llamaEngine.unload()
                                 activeBackendPref = GgufComputeBackend.Cpu
                                 fellBackToCpu = true
@@ -807,7 +809,10 @@ class LlmViewModel(
                                     loadedEffectiveContext = effectiveCtx,
                                     loadedTrainContext = llamaEngine.modelTrainContextTokens,
                                     phase = LlmPhase.Generating,
-                                    alert = if (fellBackToCpu) "${requestedBackend.name} 后端初始化失败，已自动回退到 CPU 运行" else it.alert
+                                    alert = if (fellBackToCpu) {
+                                        val detail = fallbackReason?.takeIf { r -> r.isNotBlank() }?.let { r -> "（$r）" }.orEmpty()
+                                        "${requestedBackend.name} 后端不可用，已自动回退到 CPU 运行$detail"
+                                    } else it.alert
                                 )
                             }
                             var raw = ""

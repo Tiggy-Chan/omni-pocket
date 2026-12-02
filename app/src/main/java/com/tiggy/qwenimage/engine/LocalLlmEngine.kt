@@ -96,13 +96,32 @@ class LocalLlmEngine(private val cacheDirectory: File) : AutoCloseable {
                 check(created != 0L) { "无法创建 LLM 会话" }
                 // Publish the handle first so cancel() can interrupt the load; only the write lock may free it.
                 replaceHandle(created)
+                val modelCacheDir = isolatedCacheDir(config, modelKey)
                 val error = lifecycle.read {
-                    nativeLoad(created, config.absolutePath, cacheDirectory.absolutePath, threads, contextTokens, useOpenCl)
+                    nativeLoad(created, config.absolutePath, modelCacheDir.absolutePath, threads, contextTokens, useOpenCl)
                 }
                 if (error != null) replaceHandle(0L) else loadedKey = effectiveKey
                 error
             }
         }
+
+    private fun isolatedCacheDir(config: File, modelKey: String): File {
+        val safeKey = "${config.parentFile?.name.orEmpty()}_${modelKey}"
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .take(48)
+            .ifBlank { "default" }
+        val hash = Integer.toHexString("${config.absolutePath}:$modelKey".hashCode())
+        val dir = File(cacheDirectory, "${safeKey}_$hash")
+        dir.mkdirs()
+        // Keep at most 2 model runtime caches to prevent stale mmap/OpenCL cache collisions and disk bloat.
+        runCatching {
+            val siblings = cacheDirectory.listFiles()?.filter { it.isDirectory && it != dir }
+                ?.sortedByDescending { it.lastModified() }
+                .orEmpty()
+            siblings.drop(1).forEach { it.deleteRecursively() }
+        }
+        return dir
+    }
 
     private fun replaceHandle(next: Long) = lifecycle.write {
         val previous = handle

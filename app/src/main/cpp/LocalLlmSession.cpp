@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <utility>
+#include <vector>
 
 namespace omni {
 namespace {
@@ -36,6 +38,75 @@ std::string JsonString(const std::string& value) {
     }
     result += '"';
     return result;
+}
+
+std::string ExtractJsonStringField(const std::string& json, const char* key) {
+    const std::string needle = std::string("\"") + key + "\"";
+    size_t pos = json.find(needle);
+    if (pos == std::string::npos) return {};
+    pos = json.find(':', pos + needle.size());
+    if (pos == std::string::npos) return {};
+    ++pos;
+    while (pos < json.size() && std::isspace(static_cast<unsigned char>(json[pos]))) ++pos;
+    if (pos >= json.size() || json[pos] != '"') return {};
+    ++pos;
+    std::string out;
+    while (pos < json.size() && json[pos] != '"') {
+        if (json[pos] == '\\' && pos + 1 < json.size()) {
+            ++pos;
+        }
+        out.push_back(json[pos++]);
+    }
+    return out;
+}
+
+std::string CheckMnnConfigFiles(const std::string& configPath) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path cfgFile(configPath);
+    if (!fs::is_regular_file(cfgFile, ec) || ec) {
+        return "找不到 MNN 模型配置文件：" + cfgFile.filename().string();
+    }
+    std::ifstream in(cfgFile);
+    if (!in.is_open()) {
+        return "无法读取 MNN 配置文件：" + cfgFile.filename().string();
+    }
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    const std::string body = ss.str();
+    const fs::path baseDir = cfgFile.parent_path();
+
+    auto checkRef = [&](const char* key, const char* fallback, bool required) -> std::string {
+        std::string val = ExtractJsonStringField(body, key);
+        if (val.empty() && fallback != nullptr) val = fallback;
+        if (val.empty()) return {};
+        fs::path target(val);
+        if (target.is_relative()) target = baseDir / target;
+        std::error_code fec;
+        if (!fs::is_regular_file(target, fec) || fec) {
+            if (!required) return {};
+            return "MNN 模型缺少必需文件：" + target.filename().string();
+        }
+        return {};
+    };
+
+    if (auto err = checkRef("llm_model", "llm.mnn", true); !err.empty()) return err;
+    if (auto err = checkRef("llm_weight", "llm.mnn.weight", true); !err.empty()) return err;
+    const std::string tokVal = ExtractJsonStringField(body, "tokenizer_file");
+    if (!tokVal.empty()) {
+        if (auto err = checkRef("tokenizer_file", nullptr, true); !err.empty()) return err;
+    } else {
+        const bool hasMtok = fs::is_regular_file(baseDir / "tokenizer.mtok", ec) && !ec;
+        const bool hasTxt = fs::is_regular_file(baseDir / "tokenizer.txt", ec) && !ec;
+        if (!hasMtok && !hasTxt) {
+            return "MNN 模型缺少词表文件（tokenizer.mtok / tokenizer.txt）";
+        }
+    }
+    const std::string embVal = ExtractJsonStringField(body, "embedding_file");
+    if (!embVal.empty()) {
+        if (auto err = checkRef("embedding_file", nullptr, true); !err.empty()) return err;
+    }
+    return {};
 }
 
 int SequenceLength(const std::string& text, size_t offset) {
@@ -223,25 +294,32 @@ bool LocalLlmSession::Load(const std::string& configPath, const std::string& cac
         return false;
     }
 
-    auto tryLoadBackend = [&](const char* backendType) -> bool {
+    if (auto missingErr = CheckMnnConfigFiles(configPath); !missingErr.empty()) {
+        error = missingErr;
+        return false;
+    }
+
+    auto tryLoadBackend = [&](const char* backendType, bool useMmap) -> bool {
         llm_.reset(MNN::Transformer::Llm::createLLM(configPath));
         if (!llm_) {
-            error = "无法读取 LLM 配置";
+            error = "无法解析 MNN 模型配置，请确认 config.json 与 llm_config.json 格式完整";
             return false;
         }
         std::ostringstream config;
         config << "{\"backend_type\":\"" << backendType << "\",\"thread_num\":" << threadCount
-               << ",\"async\":false,\"use_mmap\":true,\"tmp_path\":" << JsonString(cachePath)
+               << ",\"precision\":\"low\",\"memory\":\"low\""
+               << ",\"async\":false,\"use_mmap\":" << (useMmap ? "true" : "false")
+               << ",\"tmp_path\":" << JsonString(cachePath)
                << ",\"max_all_tokens\":" << contextTokens
                << ",\"presence_penalty\":1.5,\"repetition_penalty\":1.0"
                << ",\"reuse_kv\":true,\"prompt_cache\":true}";
         if (!llm_->set_config(config.str())) {
-            error = "无法应用 LLM 运行配置";
+            error = "无法应用 MNN 运行配置";
             llm_.reset();
             return false;
         }
         if (!llm_->load()) {
-            error = "LLM 模型加载失败，请检查模型文件和可用内存";
+            error = "MNN 模型加载失败（可能因模型格式与当前 MNN 运行时不兼容、文件不完整或可用内存不足）";
             llm_.reset();
             return false;
         }
@@ -253,19 +331,27 @@ bool LocalLlmSession::Load(const std::string& configPath, const std::string& cac
         return true;
     };
 
+    auto tryLoadWithMmapFallback = [&](const char* backendType) -> bool {
+        if (tryLoadBackend(backendType, true)) return true;
+        if (cancelled_.load()) return false;
+        // Retry without mmap weight staging in case cache storage or external fused ops reject mmap.
+        error.clear();
+        return tryLoadBackend(backendType, false);
+    };
+
     activeOpenCl_ = false;
     if (useOpenCl) {
-        if (tryLoadBackend("opencl")) {
+        if (tryLoadWithMmapFallback("opencl")) {
             activeOpenCl_ = true;
         } else if (!cancelled_.load()) {
             // Gracefully fall back to CPU when device OpenCL driver rejects the graph.
             error.clear();
-            if (!tryLoadBackend("cpu")) return false;
+            if (!tryLoadWithMmapFallback("cpu")) return false;
         } else {
             return false;
         }
     } else {
-        if (!tryLoadBackend("cpu")) return false;
+        if (!tryLoadWithMmapFallback("cpu")) return false;
     }
 
     contextTokens_ = contextTokens;
@@ -293,7 +379,8 @@ void LocalLlmSession::Reset() {
 }
 
 int LocalLlmSession::PromptTokenCount(const ChatMessages& messages) {
-    return static_cast<int>(llm_->tokenizer_encode(llm_->apply_chat_template(messages)).size());
+    return static_cast<int>(
+        llm_->tokenizer_encode(llm_->apply_chat_template(messages), !llm_->has_chat_template()).size());
 }
 
 std::string LocalLlmSession::RenderPrompt(const ChatMessages& messages) {
