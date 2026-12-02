@@ -710,4 +710,6 @@
     <string name="chat_sys_apply_session">应用到当前会话</string>
     <string name="music_export_abc">导出 .abc 乐谱</string>
     <string name="music_export_midi">导出 MIDI (.mid)</string>
+    <string name="curated_minicpm5_1b">OpenBMB 轻量 1B 端侧思考模型（Q4 仅 ~660 MB，适合 6–8 GB 手机）</string>
+    <string name="curated_mnn_minicpm5_1b">MNN 官方转换 MiniCPM5 1B（低内存流畅对话）</string>
 </resources>

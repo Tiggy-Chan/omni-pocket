@@ -953,8 +953,8 @@ object HuggingFaceHubClient {
     }
 
     fun quickSearchKeywords(category: HubSearchCategory): List<String> = when (category) {
-        HubSearchCategory.GgufChat -> listOf("Inkling-2", "Qwen3.5", "Gemma 4", "Qwen3", "DeepSeek-R1", "Llama-3.2")
-        HubSearchCategory.MnnChat -> listOf("Qwen3.5", "Qwen3", "DeepSeek", "Qwen2.5", "Gemma")
+        HubSearchCategory.GgufChat -> listOf("Inkling-2", "Qwen3.5", "MiniCPM5", "Gemma 4", "Qwen3", "DeepSeek-R1", "Llama-3.2")
+        HubSearchCategory.MnnChat -> listOf("Qwen3.5", "MiniCPM5", "Qwen3", "DeepSeek", "Qwen2.5", "Gemma")
         HubSearchCategory.DecisionGguf -> listOf("OneJev1.6", "elephant-1", "System-One")
         HubSearchCategory.SdImage -> listOf("FLUX.3", "ERNIE-Image", "Z-Image", "FLUX.2-klein", "SDXL-Turbo")
         HubSearchCategory.VideoWan -> listOf("MiniMax-H3", "Wan2.2", "Wan2.1")
@@ -971,6 +971,7 @@ object HuggingFaceHubClient {
             HfRepoSummary("unsloth/gemma-4-E2B-it-GGUF", "unsloth", "gemma-4-E2B-it-GGUF", 0, 0, "text-generation", listOf("gguf", "gemma4"), false, "Google Gemma 4 E2B 轻量端侧模型，低内存手机运行快", "curated_gemma4_e2b"),
             HfRepoSummary("unsloth/Qwen3.5-9B-GGUF", "unsloth", "Qwen3.5-9B-GGUF", 0, 0, "text-generation", listOf("gguf", "qwen3.5"), false, "Qwen3.5 9B 旗舰端侧推理与深度思考（建议 12 GB+ 内存）", "curated_qwen35_9b"),
             HfRepoSummary("unsloth/Qwen3-0.6B-GGUF", "unsloth", "Qwen3-0.6B-GGUF", 0, 0, "text-generation", listOf("gguf", "qwen3"), false, "超轻量体验，支持深度思考，约 400 MB", "curated_qwen3_06b"),
+            HfRepoSummary("openbmb/MiniCPM5-1B-GGUF", "openbmb", "MiniCPM5-1B-GGUF", 0, 0, "text-generation", listOf("gguf", "minicpm5"), false, "OpenBMB 轻量 1B 端侧思考模型（Q4 仅 ~660 MB，适合 6–8 GB 手机）", "curated_minicpm5_1b"),
             HfRepoSummary("unsloth/Qwen3-1.7B-GGUF", "unsloth", "Qwen3-1.7B-GGUF", 0, 0, "text-generation", listOf("gguf", "qwen3"), false, "支持深度思考模式的新一代小模型，含 Q4_K_M", "curated_qwen3_17b"),
             HfRepoSummary("unsloth/Qwen3-4B-GGUF", "unsloth", "Qwen3-4B-GGUF", 0, 0, "text-generation", listOf("gguf", "qwen3"), false, "4B 级别综合推理与中文能力领先，建议 8 GB+ 内存", "curated_qwen3_4b"),
             HfRepoSummary("Qwen/Qwen2.5-3B-Instruct-GGUF", "Qwen", "Qwen2.5-3B-Instruct-GGUF", 0, 0, "text-generation", listOf("gguf", "qwen2"), false, "均衡稳定，中英问答与总结速度快", "curated_qwen25_3b"),
@@ -982,6 +983,7 @@ object HuggingFaceHubClient {
             HfRepoSummary("taobao-mnn/Qwen3.5-4B-MNN", "taobao-mnn", "Qwen3.5-4B-MNN", 0, 0, "text-generation", listOf("mnn", "qwen3.5"), false, "MNN 官方转换 Qwen3.5 4B（OpenCL 加速，长上下文友好）", "curated_mnn_qwen35_4b"),
             HfRepoSummary("taobao-mnn/Qwen3.5-2B-MNN", "taobao-mnn", "Qwen3.5-2B-MNN", 0, 0, "text-generation", listOf("mnn", "qwen3.5"), false, "MNN 官方转换 Qwen3.5 2B（日常流畅均衡）", "curated_mnn_qwen35_2b"),
             HfRepoSummary("taobao-mnn/Qwen3.5-0.8B-MNN", "taobao-mnn", "Qwen3.5-0.8B-MNN", 0, 0, "text-generation", listOf("mnn", "qwen3.5"), false, "MNN 官方转换 Qwen3.5 0.8B（秒级加载）", "curated_mnn_qwen35_08b"),
+            HfRepoSummary("taobao-mnn/MiniCPM5-1B-MNN", "taobao-mnn", "MiniCPM5-1B-MNN", 0, 0, "text-generation", listOf("mnn", "minicpm5"), false, "MNN 官方转换 MiniCPM5 1B（低内存流畅对话）", "curated_mnn_minicpm5_1b"),
             HfRepoSummary("taobao-mnn/Qwen3-1.7B-MNN", "taobao-mnn", "Qwen3-1.7B-MNN", 0, 0, "text-generation", listOf("mnn"), false, "MNN 官方转换 Qwen3 1.7B（支持 OpenCL）", "curated_mnn_qwen3_17b"),
             HfRepoSummary("taobao-mnn/Qwen3-4B-MNN", "taobao-mnn", "Qwen3-4B-MNN", 0, 0, "text-generation", listOf("mnn"), false, "MNN 官方转换 Qwen3 4B", "curated_mnn_qwen3_4b"),
             HfRepoSummary("taobao-mnn/DeepSeek-R1-1.5B-Qwen-MNN", "taobao-mnn", "DeepSeek-R1-1.5B-Qwen-MNN", 0, 0, "text-generation", listOf("mnn"), false, "MNN 官方转换 DeepSeek-R1 1.5B", "curated_mnn_dsr1_15b"),

@@ -83,6 +83,17 @@ enum class DeviceFitLevel(val label: String) {
     LikelyOom("可能内存不足")
 }
 
+data class StarterModelPick(
+    val modality: BenchmarkModality,
+    val label: String,
+    val sizeHint: String,
+    /** Non-null when tapping should inspect a Hugging Face repo directly. */
+    val repo: String? = null,
+    val category: HubSearchCategory? = null,
+    /** Non-null when tapping should focus a built-in modality section. */
+    val builtInFilter: BenchmarkModality? = null
+)
+
 data class ModelBenchmarkEntry(
     val id: String,
     val familyName: String,
@@ -770,5 +781,32 @@ object ModelBenchmarkCatalog {
             ratio <= 0.85 -> DeviceFitLevel.Tight
             else -> DeviceFitLevel.LikelyOom
         }
+    }
+
+    /**
+     * Curated 1-tap starter recommendations tailored to the user's physical phone RAM so beginners
+     * immediately know which compact models fit 8 GB / 12 GB / 16 GB+ devices without OOM guesswork.
+     */
+    fun starterRecommendationsForRam(totalRamGb: Double): List<StarterModelPick> = when {
+        totalRamGb < 10.0 -> listOf(
+            StarterModelPick(BenchmarkModality.Chat, "Qwen3.5 0.8B", "0.5 GB", builtInFilter = BenchmarkModality.Chat),
+            StarterModelPick(BenchmarkModality.Chat, "MiniCPM5 1B", "0.7 GB", repo = "openbmb/MiniCPM5-1B-GGUF", category = HubSearchCategory.GgufChat),
+            StarterModelPick(BenchmarkModality.Decision, "OneJev 1.6 0.8B", "0.6 GB", repo = "OmniJev/OneJev-1.6-0.8B-GGUF", category = HubSearchCategory.DecisionGguf),
+            StarterModelPick(BenchmarkModality.Image, "SD-Turbo", "2.5 GB", repo = "stabilityai/sd-turbo", category = HubSearchCategory.SdImage)
+        )
+        totalRamGb < 15.5 -> listOf(
+            StarterModelPick(BenchmarkModality.Chat, "Qwen3.5 4B", "2.8 GB", repo = "unsloth/Qwen3.5-4B-GGUF", category = HubSearchCategory.GgufChat),
+            StarterModelPick(BenchmarkModality.Chat, "Gemma 4 E2B", "2.2 GB", repo = "unsloth/gemma-4-E2B-it-GGUF", category = HubSearchCategory.GgufChat),
+            StarterModelPick(BenchmarkModality.Image, "Z-Image-Turbo", "3.5 GB", repo = "jayn7/Z-Image-Turbo-GGUF", category = HubSearchCategory.SdImage),
+            StarterModelPick(BenchmarkModality.Music, "YuE2-3B", "2.9 GB", builtInFilter = BenchmarkModality.Music),
+            StarterModelPick(BenchmarkModality.Video, "Wan2.1 1.3B", "2.5 GB", repo = "samuelchristlie/Wan2.1-T2V-1.3B-GGUF", category = HubSearchCategory.VideoWan)
+        )
+        else -> listOf(
+            StarterModelPick(BenchmarkModality.Chat, "Qwen3.5 9B", "5.7 GB", repo = "unsloth/Qwen3.5-9B-GGUF", category = HubSearchCategory.GgufChat),
+            StarterModelPick(BenchmarkModality.Decision, "Elephant-1 9B", "5.6 GB", builtInFilter = BenchmarkModality.Decision),
+            StarterModelPick(BenchmarkModality.Image, "Z-Image-Turbo", "3.5 GB", repo = "jayn7/Z-Image-Turbo-GGUF", category = HubSearchCategory.SdImage),
+            StarterModelPick(BenchmarkModality.Music, "YuE2-3B", "2.9 GB", builtInFilter = BenchmarkModality.Music),
+            StarterModelPick(BenchmarkModality.Video, "Wan2.2 5B Turbo", "4.7 GB", builtInFilter = BenchmarkModality.Video)
+        )
     }
 }

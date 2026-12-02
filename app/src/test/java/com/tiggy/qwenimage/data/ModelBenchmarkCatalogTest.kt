@@ -104,4 +104,18 @@ class ModelBenchmarkCatalogTest {
             }
         }
     }
+
+    @Test
+    fun starterRecommendationsScaleByDeviceRamAndAvoidVideoOn8Gb() {
+        val low = ModelBenchmarkCatalog.starterRecommendationsForRam(8.0)
+        val mid = ModelBenchmarkCatalog.starterRecommendationsForRam(12.0)
+        val high = ModelBenchmarkCatalog.starterRecommendationsForRam(16.0)
+
+        assertTrue(low.isNotEmpty())
+        assertTrue(low.none { it.modality == BenchmarkModality.Video })
+        assertTrue(low.any { it.label.contains("MiniCPM5") })
+
+        assertTrue(mid.any { it.modality == BenchmarkModality.Video && it.label.contains("Wan2.1") })
+        assertTrue(high.any { it.modality == BenchmarkModality.Video && it.label.contains("Wan2.2") })
+    }
 }

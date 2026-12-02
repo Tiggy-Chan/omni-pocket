@@ -259,6 +259,7 @@ fun HfRepoSummary.localizedSummary(): String {
         "curated_gemma4_e4b" -> R.string.curated_gemma4_e4b
         "curated_gemma4_e2b" -> R.string.curated_gemma4_e2b
         "curated_qwen3_06b" -> R.string.curated_qwen3_06b
+        "curated_minicpm5_1b" -> R.string.curated_minicpm5_1b
         "curated_qwen3_17b" -> R.string.curated_qwen3_17b
         "curated_qwen3_4b" -> R.string.curated_qwen3_4b
         "curated_qwen25_3b" -> R.string.curated_qwen25_3b
@@ -269,6 +270,7 @@ fun HfRepoSummary.localizedSummary(): String {
         "curated_mnn_qwen35_4b" -> R.string.curated_mnn_qwen35_4b
         "curated_mnn_qwen35_2b" -> R.string.curated_mnn_qwen35_2b
         "curated_mnn_qwen35_08b" -> R.string.curated_mnn_qwen35_08b
+        "curated_mnn_minicpm5_1b" -> R.string.curated_mnn_minicpm5_1b
         "curated_mnn_qwen3_17b" -> R.string.curated_mnn_qwen3_17b
         "curated_mnn_qwen3_4b" -> R.string.curated_mnn_qwen3_4b
         "curated_mnn_dsr1_15b" -> R.string.curated_mnn_dsr1_15b

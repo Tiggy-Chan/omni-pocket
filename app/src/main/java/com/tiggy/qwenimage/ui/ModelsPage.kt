@@ -419,13 +419,16 @@ fun ModelsPage(
                                     ramGb >= 11.0 -> R.string.models_ram_guide_mid
                                     else -> R.string.models_ram_guide_low
                                 }
+                                val starterPicks = remember(ramGb) {
+                                    ModelBenchmarkCatalog.starterRecommendationsForRam(ramGb)
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = OmniColors.Field,
                                     border = BorderStroke(0.5.dp, OmniColors.Line),
                                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
                                 ) {
-                                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
                                             tr(R.string.models_ram_guide_title, String.format(Locale.US, "%.0f", ramGb)),
                                             color = OmniColors.Ink,
@@ -437,6 +440,27 @@ fun ModelsPage(
                                             color = OmniColors.Muted,
                                             style = MaterialTheme.typography.bodySmall
                                         )
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            items(starterPicks, key = { "${it.modality.name}-${it.label}" }) { pick ->
+                                                ComposerChip(
+                                                    label = "${pick.modality.localizedLabel()} · ${pick.label} (${pick.sizeHint})",
+                                                    onClick = {
+                                                        if (pick.repo != null && pick.category != null) {
+                                                            hubViewModel.inspectRepo(pick.repo, pick.category)
+                                                        } else {
+                                                            localFilter = when (pick.builtInFilter) {
+                                                                BenchmarkModality.Chat -> LocalModelFilter.Chat
+                                                                BenchmarkModality.Decision -> LocalModelFilter.Decision
+                                                                BenchmarkModality.Image -> LocalModelFilter.Image
+                                                                BenchmarkModality.Music -> LocalModelFilter.Music
+                                                                BenchmarkModality.Video -> LocalModelFilter.Video
+                                                                null -> LocalModelFilter.All
+                                                            }
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

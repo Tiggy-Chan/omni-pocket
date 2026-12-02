@@ -710,4 +710,6 @@
     <string name="chat_sys_apply_session">Apply to chat</string>
     <string name="music_export_abc">Export .abc</string>
     <string name="music_export_midi">Export MIDI (.mid)</string>
+    <string name="curated_minicpm5_1b">OpenBMB compact 1B reasoning model (Q4 ~660 MB, great for 6–8 GB phones)</string>
+    <string name="curated_mnn_minicpm5_1b">Official MNN MiniCPM5 1B (fast low-RAM chat)</string>
 </resources>
