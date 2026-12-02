@@ -66,7 +66,8 @@ class MusicEngine(
     val playbackError: StateFlow<String?> = _playbackError.asStateFlow()
 
     private val musicDir = File(context.filesDir, "omni_music").apply { mkdirs() }
-    private val modelDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "models/yue2")
+    private val storageConfig = com.tiggy.qwenimage.data.ModelStorageConfig.get(context)
+    private val modelDir: File get() = storageConfig.resolveModalityDirForRead("yue2")
 
     /** Missing or incomplete audio model files; empty when local generation can run. */
     fun missingComponents(modelId: String = ""): List<String> = buildList {

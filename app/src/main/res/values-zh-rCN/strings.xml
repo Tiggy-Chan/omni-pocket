@@ -676,4 +676,26 @@
     <string name="update_already_latest">当前已是最新版本</string>
     <string name="update_downloading_fmt">正在下载更新… %1$d%%（%2$s / %3$s）</string>
     <string name="update_downloading_preparing">正在准备下载更新…</string>
+    <string name="models_storage_dir_short">存储目录</string>
+    <string name="models_source_linked">共享挂载</string>
+    <string name="models_unlink_short">移除</string>
+    <string name="models_unlink_confirm_body">仅移除 Omni Pocket 内的关联，不会删除原共享目录中的模型文件。</string>
+    <string name="settings_model_storage">模型存储与共享目录</string>
+    <string name="storage_sheet_title">模型存储与共享目录</string>
+    <string name="storage_active_dir_label">当前下载存放目录</string>
+    <string name="storage_mode_private">应用私有</string>
+    <string name="storage_mode_shared_download">Download 共享</string>
+    <string name="storage_mode_private_desc">默认模式，无需任何存储权限；文件位于 Android/data，卸载应用会被系统清除。</string>
+    <string name="storage_mode_shared_desc">新下载的模型将存放于 Download/OmniPocket/models，卸载重装不丢失，也便于跨应用共享。</string>
+    <string name="storage_mode_custom_desc">新下载的模型将存放于你指定的外部目录，原有已下载模型仍可直接使用。</string>
+    <string name="storage_download_root_title">模型下载目录</string>
+    <string name="storage_pick_custom_dir">选择自定义文件夹</string>
+    <string name="storage_perm_desc">如需将模型存到 Download/OmniPocket 或零复制挂载其他应用（如 IRIDIS / Nightmare / Local Dream）的共享目录，请先授予所有文件访问权限。</string>
+    <string name="storage_grant_perm">去授权</string>
+    <string name="storage_refresh_perm">刷新状态</string>
+    <string name="storage_linked_title">外部共享目录（零复制挂载）</string>
+    <string name="storage_linked_desc">直接扫描 Download 等公共目录中的 GGUF / safetensors / MNN 模型并原地挂载（自动配对同目录 mmproj），免重复拷贝且移除不删源文件。</string>
+    <string name="storage_add_linked_dir">添加共享目录</string>
+    <string name="storage_rescan">重新扫描</string>
+    <string name="storage_scanning">扫描中…</string>
 </resources>

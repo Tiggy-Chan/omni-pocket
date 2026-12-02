@@ -30,7 +30,8 @@ class MossModelRepository(
     private val context: Context,
     private val hubPreferences: HubPreferences = HubPreferences.get(context)
 ) {
-    val modelDir: File = File(context.getExternalFilesDir(null) ?: context.filesDir, "models/moss_image")
+    private val storageConfig: ModelStorageConfig = ModelStorageConfig.get(context)
+    val modelDir: File get() = storageConfig.resolveModalityDirForRead("moss_image")
 
     fun status(): MossModelStatus {
         recoverBackup()

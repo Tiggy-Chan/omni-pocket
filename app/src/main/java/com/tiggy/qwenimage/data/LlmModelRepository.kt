@@ -17,7 +17,8 @@ class LlmModelRepository(
     private val context: Context,
     private val hubPreferences: HubPreferences = HubPreferences.get(context)
 ) {
-    val root = File(context.getExternalFilesDir(null) ?: context.filesDir, "models/llm")
+    private val storageConfig: ModelStorageConfig = ModelStorageConfig.get(context)
+    val root: File get() = storageConfig.resolveModalityDirForWrite("llm")
     val catalog: List<LlmModelSpec> by lazy {
         context.assets.open("llm_models.json").use { input ->
             LlmCatalog.parse(readLimited(input, MAX_MANIFEST_BYTES))
@@ -29,7 +30,11 @@ class LlmModelRepository(
 
     fun directory(id: String): File {
         model(id)
-        return File(root, id)
+        val inActive = File(root, id)
+        if (inActive.isDirectory) return inActive
+        val inLegacy = File(storageConfig.defaultModelsRoot(), "llm/$id")
+        if (inLegacy.isDirectory) return inLegacy
+        return inActive
     }
 
     fun status(id: String): LlmModelStatus {

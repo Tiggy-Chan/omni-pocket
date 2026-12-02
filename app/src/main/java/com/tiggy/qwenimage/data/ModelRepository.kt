@@ -21,7 +21,8 @@ class ModelRepository(
     private val context: Context,
     private val hubPreferences: HubPreferences = HubPreferences.get(context)
 ) {
-    val modelDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "models/qwen_image21_uc_q4km")
+    private val storageConfig: ModelStorageConfig = ModelStorageConfig.get(context)
+    val modelDir: File get() = storageConfig.resolveModalityDirForRead("qwen_image21_uc_q4km")
     private val preferences = context.getSharedPreferences("model-source", Context.MODE_PRIVATE)
     var sourceRepo: String
         get() = preferences.getString("repo", "").orEmpty()

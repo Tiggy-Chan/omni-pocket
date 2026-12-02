@@ -676,4 +676,26 @@
     <string name="update_already_latest">You are on the latest version</string>
     <string name="update_downloading_fmt">Downloading update… %1$d%% (%2$s / %3$s)</string>
     <string name="update_downloading_preparing">Preparing update download…</string>
+    <string name="models_storage_dir_short">Storage</string>
+    <string name="models_source_linked">Shared mount</string>
+    <string name="models_unlink_short">Unlink</string>
+    <string name="models_unlink_confirm_body">Only removes this link from Omni Pocket. Your shared model files on disk will not be deleted.</string>
+    <string name="settings_model_storage">Model storage &amp; shared folders</string>
+    <string name="storage_sheet_title">Model Storage &amp; Shared Folders</string>
+    <string name="storage_active_dir_label">Active download directory</string>
+    <string name="storage_mode_private">App Private</string>
+    <string name="storage_mode_shared_download">Download/OmniPocket</string>
+    <string name="storage_mode_private_desc">Zero permissions required. Models are stored in Android/data and cleared if the app is uninstalled.</string>
+    <string name="storage_mode_shared_desc">Stores newly downloaded models under Download/OmniPocket/models — survives app uninstall and easy to share with other local AI apps.</string>
+    <string name="storage_mode_custom_desc">Stores newly downloaded models in your chosen folder. Previously downloaded models remain usable.</string>
+    <string name="storage_download_root_title">Download directory</string>
+    <string name="storage_pick_custom_dir">Choose custom folder</string>
+    <string name="storage_perm_desc">Grant All Files Access to use Download/OmniPocket or zero-copy mount shared model folders (such as IRIDIS, Nightmare, or Local Dream).</string>
+    <string name="storage_grant_perm">Grant Access</string>
+    <string name="storage_refresh_perm">Refresh</string>
+    <string name="storage_linked_title">Shared external folders (zero-copy)</string>
+    <string name="storage_linked_desc">Scan folders under Download/ or external storage and mount GGUF, safetensors, and MNN models directly without copying files.</string>
+    <string name="storage_add_linked_dir">Add shared folder</string>
+    <string name="storage_rescan">Rescan</string>
+    <string name="storage_scanning">Scanning…</string>
 </resources>

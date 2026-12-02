@@ -71,7 +71,9 @@ class PackagedModelRepository(
     private val displayName: String,
     private val hubPreferences: HubPreferences = HubPreferences.get(context)
 ) {
-    val modelDir: File = File(context.getExternalFilesDir(null) ?: context.filesDir, dirRelativePath)
+    private val storageConfig: ModelStorageConfig = ModelStorageConfig.get(context)
+    private val subPath: String = dirRelativePath.removePrefix("models/").trim('/')
+    val modelDir: File get() = storageConfig.resolveModalityDirForRead(subPath)
     val manifest: PackagedModelManifest by lazy {
         val text = context.assets.open(assetName).use { ResumableHttpDownloader.readLimited(it, 256 * 1024) }
         PackagedModelManifest.fromJson(JSONObject(text))

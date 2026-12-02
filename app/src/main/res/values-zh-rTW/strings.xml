@@ -676,4 +676,26 @@
     <string name="update_already_latest">目前已是最新版本</string>
     <string name="update_downloading_fmt">正在下載更新… %1$d%%（%2$s / %3$s）</string>
     <string name="update_downloading_preparing">正在準備下載更新…</string>
+    <string name="models_storage_dir_short">儲存目錄</string>
+    <string name="models_source_linked">共享掛載</string>
+    <string name="models_unlink_short">移除</string>
+    <string name="models_unlink_confirm_body">僅移除 Omni Pocket 內的關聯，不會刪除原共享目錄中的模型檔案。</string>
+    <string name="settings_model_storage">模型儲存與共享目錄</string>
+    <string name="storage_sheet_title">模型儲存與共享目錄</string>
+    <string name="storage_active_dir_label">目前下載存放目錄</string>
+    <string name="storage_mode_private">應用私有</string>
+    <string name="storage_mode_shared_download">Download 共享</string>
+    <string name="storage_mode_private_desc">預設模式，無需任何儲存權限；檔案位於 Android/data，解除安裝時會被系統清除。</string>
+    <string name="storage_mode_shared_desc">新下載的模型將存放於 Download/OmniPocket/models，重裝不遺失，亦方便跨應用共享。</string>
+    <string name="storage_mode_custom_desc">新下載的模型將存放於你指定的外部目錄，原有已下載模型仍可直接使用。</string>
+    <string name="storage_download_root_title">模型下載目錄</string>
+    <string name="storage_pick_custom_dir">選擇自訂資料夾</string>
+    <string name="storage_perm_desc">如需將模型存到 Download/OmniPocket 或零複製掛載其他應用的共享目錄，請先授予所有檔案存取權限。</string>
+    <string name="storage_grant_perm">前往授權</string>
+    <string name="storage_refresh_perm">重新整理</string>
+    <string name="storage_linked_title">外部共享目錄（零複製掛載）</string>
+    <string name="storage_linked_desc">直接掃描 Download 等公共目錄中的 GGUF / safetensors / MNN 模型並原地掛載（自動配對同目錄 mmproj），免重複複製且移除不刪原檔。</string>
+    <string name="storage_add_linked_dir">新增共享目錄</string>
+    <string name="storage_rescan">重新掃描</string>
+    <string name="storage_scanning">掃描中…</string>
 </resources>

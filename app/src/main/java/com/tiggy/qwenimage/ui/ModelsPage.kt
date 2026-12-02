@@ -103,6 +103,7 @@ import com.tiggy.qwenimage.data.HubSearchCategory
 import com.tiggy.qwenimage.data.HubSearchSort
 import com.tiggy.qwenimage.data.HuggingFaceHubClient
 import com.tiggy.qwenimage.data.InstalledHubModel
+import com.tiggy.qwenimage.data.InstalledHubModelsRepository
 import com.tiggy.qwenimage.data.LiveBoardSource
 import com.tiggy.qwenimage.data.LiveChatTier
 import com.tiggy.qwenimage.data.LiveLeaderboardClient
@@ -114,6 +115,8 @@ import com.tiggy.qwenimage.data.LocalImportKind
 import com.tiggy.qwenimage.data.LocalModelImporter
 import com.tiggy.qwenimage.data.ModelBenchmarkCatalog
 import com.tiggy.qwenimage.data.ModelBenchmarkEntry
+import com.tiggy.qwenimage.data.ModelStorageConfig
+import com.tiggy.qwenimage.data.ModelStorageMode
 import com.tiggy.qwenimage.data.formatBytesCompact
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -225,6 +228,7 @@ fun ModelsPage(
     var deleteHubModel by remember { mutableStateOf<InstalledHubModel?>(null) }
     var deleteBuiltIn by remember { mutableStateOf<BuiltInDeleteTarget?>(null) }
     var showMirrorSheet by remember { mutableStateOf(false) }
+    var showStorageSheet by remember { mutableStateOf(false) }
     var showLocalImportSheet by remember { mutableStateOf(false) }
     var bindMmprojTargetModel by remember { mutableStateOf<InstalledHubModel?>(null) }
     var sourceOpen by rememberSaveable { mutableStateOf(false) }
@@ -359,6 +363,21 @@ fun ModelsPage(
                             if (tab == ModelsPageTab.Installed) {
                                 OutlinedButton(
                                     onClick = {
+                                        hubViewModel.refreshStoragePermission()
+                                        showStorageSheet = true
+                                    },
+                                    modifier = Modifier.heightIn(min = 34.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(0.5.dp, OmniColors.Line),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OmniColors.Muted),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(Icons.Outlined.FolderOpen, null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(tr(R.string.models_storage_dir_short), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = {
                                         hubViewModel.clearLocalImport()
                                         showLocalImportSheet = true
                                     },
@@ -444,10 +463,12 @@ fun ModelsPage(
                                 SectionLabel(tr(R.string.common_community_downloaded), Modifier.padding(top = 12.dp))
                             }
                             items(filteredHub, key = { "hub-${it.id}" }) { model ->
-                                val sourceLabel = if (model.repo == LocalModelImporter.LOCAL_REPO_TAG) {
-                                    tr(R.string.models_source_local)
-                                } else {
-                                    model.repo
+                                val sourceLabel = when {
+                                    model.isLinkedExternal || model.repo == InstalledHubModelsRepository.EXTERNAL_LINK_REPO_TAG ->
+                                        tr(R.string.models_source_linked)
+                                    model.repo == LocalModelImporter.LOCAL_REPO_TAG ->
+                                        tr(R.string.models_source_local)
+                                    else -> model.repo
                                 }
                                 val hasMmproj = model.type == HubModelType.GgufChat && !model.metadata["mmprojFile"].isNullOrBlank()
                                 val visionSuffix = if (hasMmproj) " · ${tr(R.string.models_vision_badge)}" else ""
@@ -467,7 +488,12 @@ fun ModelsPage(
                                             )
                                         }
                                         ModelButton(tr(R.string.common_use), { onUseHubModel(model) })
-                                        ModelButton(tr(R.string.common_delete), { deleteHubModel = model }, enabled = !hubDeleteBusy, danger = true)
+                                        ModelButton(
+                                            text = if (model.isLinkedExternal) tr(R.string.models_unlink_short) else tr(R.string.common_delete),
+                                            onClick = { deleteHubModel = model },
+                                            enabled = !hubDeleteBusy,
+                                            danger = true
+                                        )
                                     }
                                 )
                             }
@@ -1106,6 +1132,19 @@ fun ModelsPage(
         MirrorSourceSheet(hubState, hubViewModel) { showMirrorSheet = false }
     }
 
+    if (showStorageSheet) {
+        ModelStorageSheet(
+            state = hubState,
+            hubViewModel = hubViewModel,
+            onModelsChanged = {
+                viewModel.refreshAllModelStatuses()
+                llmViewModel.refreshModels()
+                decisionViewModel.refreshModel()
+            },
+            onDismiss = { showStorageSheet = false }
+        )
+    }
+
     if (showLocalImportSheet) {
         LocalModelImportSheet(
             state = hubState,
@@ -1150,9 +1189,14 @@ fun ModelsPage(
         )
     }
     deleteHubModel?.let { model ->
+        val deleteBody = if (model.isLinkedExternal) {
+            tr(R.string.models_unlink_confirm_body)
+        } else {
+            tr(R.string.models_free_space, formatBytesCompact(model.totalBytes))
+        }
         ConfirmModelDelete(
             model.name,
-            tr(R.string.models_free_space, formatBytesCompact(model.totalBytes)),
+            deleteBody,
             onConfirm = {
                 hubViewModel.deleteInstalled(model.id) {
                     llmViewModel.unloadIfLoadedSync(model.id)
@@ -1799,6 +1843,223 @@ private fun LocalModelImportSheet(
                         enabled = canConfirm
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun ModelStorageSheet(
+    state: ModelHubUiState,
+    hubViewModel: ModelHubViewModel,
+    onModelsChanged: () -> Unit = {},
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val settings = state.storageSettings
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        hubViewModel.refreshStoragePermission()
+        onModelsChanged()
+    }
+    val customRootPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            hubViewModel.setCustomStorageDirectory(uri)
+            onModelsChanged()
+        }
+    }
+    val linkedDirPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            hubViewModel.addLinkedDirectory(uri, onModelsChanged)
+        }
+    }
+    val privateLabel = tr(R.string.storage_mode_private)
+    val sharedLabel = tr(R.string.storage_mode_shared_download)
+    val customLabel = tr(R.string.common_custom)
+
+    OmniSheet(tr(R.string.storage_sheet_title), onDismiss) {
+        Column(
+            Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = OmniColors.Field,
+                border = BorderStroke(0.5.dp, OmniColors.Line),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        tr(R.string.storage_active_dir_label),
+                        color = OmniColors.Muted,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                    Text(
+                        state.activeStoragePath.ifBlank { tr(R.string.storage_mode_private) },
+                        color = OmniColors.Ink,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    if (state.storage.availableBytes > 0L) {
+                        Text(
+                            tr(
+                                R.string.models_storage_line,
+                                formatBytesCompact(state.storage.modelsUsedBytes),
+                                formatBytesCompact(state.storage.availableBytes)
+                            ),
+                            color = OmniColors.Dim,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+
+            if (!state.hasExternalStoragePermission) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = OmniColors.Field,
+                    border = BorderStroke(0.5.dp, OmniColors.Line),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            tr(R.string.storage_perm_desc),
+                            color = OmniColors.Muted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ModelButton(
+                                text = tr(R.string.storage_grant_perm),
+                                onClick = {
+                                    runCatching {
+                                        permissionLauncher.launch(ModelStorageConfig.buildAllFilesPermissionIntent(context))
+                                    }
+                                }
+                            )
+                            ModelButton(
+                                text = tr(R.string.storage_refresh_perm),
+                                onClick = {
+                                    hubViewModel.refreshStoragePermission()
+                                    onModelsChanged()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(tr(R.string.storage_download_root_title), color = OmniColors.Ink, style = MaterialTheme.typography.labelLarge)
+            OmniTabs(
+                items = ModelStorageMode.entries,
+                selected = settings.mode,
+                label = { mode ->
+                    when (mode) {
+                        ModelStorageMode.Private -> privateLabel
+                        ModelStorageMode.SharedDownload -> sharedLabel
+                        ModelStorageMode.Custom -> customLabel
+                    }
+                },
+                onSelect = { mode ->
+                    if (mode == ModelStorageMode.Custom && settings.customPath.isBlank()) {
+                        if (state.hasExternalStoragePermission) {
+                            customRootPicker.launch(null)
+                        } else {
+                            hubViewModel.setStorageMode(mode)
+                        }
+                    } else {
+                        hubViewModel.setStorageMode(mode)
+                        onModelsChanged()
+                    }
+                }
+            )
+            Text(
+                tr(
+                    when (settings.mode) {
+                        ModelStorageMode.Private -> R.string.storage_mode_private_desc
+                        ModelStorageMode.SharedDownload -> R.string.storage_mode_shared_desc
+                        ModelStorageMode.Custom -> R.string.storage_mode_custom_desc
+                    }
+                ),
+                color = OmniColors.Muted,
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (settings.mode == ModelStorageMode.Custom || settings.customPath.isNotBlank()) {
+                OutlinedButton(
+                    onClick = { customRootPicker.launch(null) },
+                    enabled = state.hasExternalStoragePermission,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.5.dp, OmniColors.Line),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OmniColors.Accent)
+                ) {
+                    Icon(Icons.Outlined.FolderOpen, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(tr(R.string.storage_pick_custom_dir), maxLines = 1)
+                }
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line)
+
+            Text(tr(R.string.storage_linked_title), color = OmniColors.Ink, style = MaterialTheme.typography.labelLarge)
+            Text(tr(R.string.storage_linked_desc), color = OmniColors.Muted, style = MaterialTheme.typography.bodySmall)
+
+            settings.linkedDirs.forEach { dirPath ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = OmniColors.Field,
+                    border = BorderStroke(0.5.dp, OmniColors.Line),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            ModelStorageConfig.compactDisplayPath(dirPath),
+                            color = OmniColors.Ink,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { hubViewModel.removeLinkedDirectory(dirPath, onModelsChanged) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Outlined.Close, tr(R.string.common_delete), tint = OmniColors.Muted, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ModelButton(
+                    text = tr(R.string.storage_add_linked_dir),
+                    onClick = { linkedDirPicker.launch(null) },
+                    enabled = state.hasExternalStoragePermission && !state.scanningExternalDirs,
+                    modifier = Modifier.weight(1f)
+                )
+                if (settings.linkedDirs.isNotEmpty()) {
+                    ModelButton(
+                        text = if (state.scanningExternalDirs) tr(R.string.storage_scanning) else tr(R.string.storage_rescan),
+                        onClick = { hubViewModel.rescanLinkedDirectories(onModelsChanged) },
+                        enabled = state.hasExternalStoragePermission && !state.scanningExternalDirs
+                    )
+                }
+            }
+
+            state.externalScanSummary?.let { summary ->
+                Text(summary, color = OmniColors.Success, style = MaterialTheme.typography.bodySmall)
+            }
+            state.storageError?.let { err ->
+                Text(err, color = OmniColors.Danger, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

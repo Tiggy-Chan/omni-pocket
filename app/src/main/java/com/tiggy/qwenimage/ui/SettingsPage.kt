@@ -111,6 +111,7 @@ fun SettingsPage(
     val appLanguage = LocalAppLanguage.current
     var activeTab by rememberSaveable { mutableStateOf(SettingsTab.General) }
     var showMirrorSheet by remember { mutableStateOf(false) }
+    var showStorageSheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
 
     var contextInput by remember { mutableStateOf(llmState.contextTokens.toString()) }
@@ -248,6 +249,23 @@ fun SettingsPage(
                                     onClick = { showMirrorSheet = true },
                                     trailing = {
                                         TextButton(onClick = { showMirrorSheet = true }) {
+                                            Text(tr(R.string.common_change))
+                                        }
+                                    }
+                                )
+                                HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line)
+                                SettingRow(
+                                    title = tr(R.string.settings_model_storage),
+                                    detail = hubState.activeStoragePath.ifBlank { tr(R.string.storage_mode_private) },
+                                    onClick = {
+                                        hubViewModel.refreshStoragePermission()
+                                        showStorageSheet = true
+                                    },
+                                    trailing = {
+                                        TextButton(onClick = {
+                                            hubViewModel.refreshStoragePermission()
+                                            showStorageSheet = true
+                                        }) {
                                             Text(tr(R.string.common_change))
                                         }
                                     }
@@ -688,6 +706,19 @@ fun SettingsPage(
 
     if (showMirrorSheet) {
         MirrorSourceSheet(hubState, hubViewModel) { showMirrorSheet = false }
+    }
+
+    if (showStorageSheet) {
+        ModelStorageSheet(
+            state = hubState,
+            hubViewModel = hubViewModel,
+            onModelsChanged = {
+                viewModel.refreshAllModelStatuses()
+                llmViewModel.refreshModels()
+                decisionViewModel.refreshModel()
+            },
+            onDismiss = { showStorageSheet = false }
+        )
     }
 
     if (showLanguageSheet) {

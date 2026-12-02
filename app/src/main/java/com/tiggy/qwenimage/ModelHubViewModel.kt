@@ -29,7 +29,11 @@ import com.tiggy.qwenimage.data.LiveLeaderboardSnapshot
 import com.tiggy.qwenimage.data.LiveMusicTrack
 import com.tiggy.qwenimage.data.LocalImportPreview
 import com.tiggy.qwenimage.data.LocalModelImporter
+import com.tiggy.qwenimage.data.ExternalScanResult
 import com.tiggy.qwenimage.data.ModelDownloadManager
+import com.tiggy.qwenimage.data.ModelStorageConfig
+import com.tiggy.qwenimage.data.ModelStorageMode
+import com.tiggy.qwenimage.data.ModelStorageSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,18 +79,28 @@ data class ModelHubUiState(
     val liveErrors: Map<String, String> = emptyMap(),
     val localImportInspecting: Boolean = false,
     val localImportPreview: LocalImportPreview? = null,
-    val localImportError: String? = null
+    val localImportError: String? = null,
+    val storageSettings: ModelStorageSettings = ModelStorageSettings(),
+    val activeStoragePath: String = "",
+    val hasExternalStoragePermission: Boolean = false,
+    val scanningExternalDirs: Boolean = false,
+    val externalScanSummary: String? = null,
+    val storageError: String? = null
 )
 
 class ModelHubViewModel(application: Application) : AndroidViewModel(application) {
     private val hubPreferences = HubPreferences.get(application)
+    private val storageConfig = ModelStorageConfig.get(application)
     private val installedRepo = InstalledHubModelsRepository.get(application)
     private val _state = MutableStateFlow(
         ModelHubUiState(
             hubSettings = hubPreferences.current(),
             installedModels = installedRepo.models.value,
             downloads = ModelDownloadManager.state.value,
-            deviceHardware = runCatching { DeviceHardwareProbe.read(application) }.getOrNull()
+            deviceHardware = runCatching { DeviceHardwareProbe.read(application) }.getOrNull(),
+            storageSettings = storageConfig.current(),
+            activeStoragePath = storageConfig.activeRootDisplayPath(),
+            hasExternalStoragePermission = storageConfig.hasExternalStoragePermission()
         )
     )
     val state: StateFlow<ModelHubUiState> = _state.asStateFlow()
@@ -99,6 +113,18 @@ class ModelHubViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             hubPreferences.settings.collect { settings ->
                 _state.update { it.copy(hubSettings = settings) }
+            }
+        }
+        viewModelScope.launch {
+            storageConfig.settings.collect { st ->
+                _state.update {
+                    it.copy(
+                        storageSettings = st,
+                        activeStoragePath = storageConfig.activeRootDisplayPath(),
+                        hasExternalStoragePermission = storageConfig.hasExternalStoragePermission()
+                    )
+                }
+                refreshStorage()
             }
         }
         viewModelScope.launch {
@@ -564,13 +590,139 @@ class ModelHubViewModel(application: Application) : AndroidViewModel(application
     fun cancelQueuedDownload(id: String) = ModelDownloadManager.cancelQueued(id)
     fun clearDownloadError() = ModelDownloadManager.clearError()
 
+    fun refreshStoragePermission() {
+        val granted = storageConfig.hasExternalStoragePermission()
+        _state.update {
+            it.copy(
+                hasExternalStoragePermission = granted,
+                activeStoragePath = storageConfig.activeRootDisplayPath(),
+                storageError = null
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            installedRepo.refresh()
+            refreshStorage()
+        }
+    }
+
+    fun setStorageMode(mode: ModelStorageMode) {
+        if (mode != ModelStorageMode.Private && !storageConfig.hasExternalStoragePermission()) {
+            _state.update { it.copy(storageError = "请先授予「所有文件访问权限」，再切换到公共下载目录或自定义目录。") }
+            return
+        }
+        runCatching {
+            storageConfig.update { it.copy(mode = mode) }
+            val active = storageConfig.activeModelsRoot()
+            check(active.isDirectory || active.mkdirs()) { "无法创建目标目录：${active.absolutePath}" }
+        }.onSuccess {
+            _state.update {
+                it.copy(
+                    activeStoragePath = storageConfig.activeRootDisplayPath(),
+                    storageError = null
+                )
+            }
+            viewModelScope.launch(Dispatchers.IO) {
+                installedRepo.refresh()
+                refreshStorage()
+            }
+        }.onFailure { err ->
+            _state.update { it.copy(storageError = err.message ?: "无法切换模型存储目录") }
+        }
+    }
+
+    fun setCustomStorageDirectory(treeUri: Uri) {
+        if (!storageConfig.hasExternalStoragePermission()) {
+            _state.update { it.copy(storageError = "请先授予「所有文件访问权限」，再选择自定义目录。") }
+            return
+        }
+        val path = ModelStorageConfig.resolveTreeUriToPosixPath(treeUri)
+        if (path == null) {
+            _state.update { it.copy(storageError = "无法解析所选文件夹路径，请选择手机内部存储或 Download 下的文件夹。") }
+            return
+        }
+        val dir = File(path)
+        if (!dir.isDirectory && !dir.mkdirs()) {
+            _state.update { it.copy(storageError = "所选目录不可写：$path") }
+            return
+        }
+        storageConfig.update { it.copy(mode = ModelStorageMode.Custom, customPath = path) }
+        _state.update { it.copy(activeStoragePath = storageConfig.activeRootDisplayPath(), storageError = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            installedRepo.refresh()
+            refreshStorage()
+        }
+    }
+
+    fun addLinkedDirectory(treeUri: Uri, onScanned: () -> Unit = {}) {
+        if (!storageConfig.hasExternalStoragePermission()) {
+            _state.update { it.copy(storageError = "请先授予「所有文件访问权限」，再添加外部共享目录。") }
+            return
+        }
+        val path = ModelStorageConfig.resolveTreeUriToPosixPath(treeUri)
+        if (path == null) {
+            _state.update { it.copy(storageError = "无法解析所选目录路径，请选择手机内部存储下的文件夹（如 Download/Models）。") }
+            return
+        }
+        val dir = File(path)
+        if (!dir.isDirectory || !dir.canRead()) {
+            _state.update { it.copy(storageError = "所选目录不可读取：$path") }
+            return
+        }
+        storageConfig.update { current ->
+            if (path in current.linkedDirs) current else current.copy(linkedDirs = current.linkedDirs + path)
+        }
+        _state.update { it.copy(storageError = null) }
+        rescanLinkedDirectories(onScanned)
+    }
+
+    fun removeLinkedDirectory(path: String, onScanned: () -> Unit = {}) {
+        storageConfig.update { current ->
+            current.copy(linkedDirs = current.linkedDirs.filterNot { it == path })
+        }
+        _state.update { it.copy(storageError = null) }
+        rescanLinkedDirectories(onScanned)
+    }
+
+    fun rescanLinkedDirectories(onScanned: () -> Unit = {}) {
+        if (_state.value.scanningExternalDirs) return
+        _state.update { it.copy(scanningExternalDirs = true, storageError = null) }
+        viewModelScope.launch {
+            runCatching {
+                installedRepo.scanAndMountLinkedDirectories()
+            }.onSuccess { res: ExternalScanResult ->
+                _state.update {
+                    it.copy(
+                        scanningExternalDirs = false,
+                        externalScanSummary = "已扫描 ${res.scannedDirs} 个共享目录，挂载 ${res.mountedModels} 个模型（新增 ${res.newlyAdded}）"
+                    )
+                }
+                refreshStorage()
+                onScanned()
+            }.onFailure { err ->
+                _state.update {
+                    it.copy(
+                        scanningExternalDirs = false,
+                        storageError = err.message ?: "扫描外部共享目录失败"
+                    )
+                }
+            }
+        }
+    }
+
     fun refreshStorage() {
         viewModelScope.launch(Dispatchers.IO) {
-            val base = getApplication<Application>().getExternalFilesDir(null) ?: getApplication<Application>().filesDir
-            val modelsDir = File(base, "models")
-            val used = directorySize(modelsDir)
-            val available = runCatching { StatFs(base.path).availableBytes }.getOrDefault(0L)
-            _state.update { it.copy(storage = StorageSummary(used, available)) }
+            val activeRoot = storageConfig.activeModelsRoot()
+            val allRoots = storageConfig.allManagedModelsRoots()
+            val used = allRoots.sumOf { directorySize(it) }
+            val probeDir = if (activeRoot.exists()) activeRoot else (activeRoot.parentFile ?: getApplication<Application>().filesDir)
+            val available = runCatching { StatFs(probeDir.path).availableBytes }.getOrDefault(0L)
+            _state.update {
+                it.copy(
+                    storage = StorageSummary(used, available),
+                    activeStoragePath = storageConfig.activeRootDisplayPath(),
+                    hasExternalStoragePermission = storageConfig.hasExternalStoragePermission()
+                )
+            }
         }
     }
 

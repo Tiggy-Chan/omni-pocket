@@ -31,7 +31,8 @@ class VideoEngine(
     private val videoDir = File(context.filesDir, "omni_video").apply { mkdirs() }
     private val thumbDir = File(context.filesDir, "omni_video_thumbs").apply { mkdirs() }
     private val externalFilesDir = context.getExternalFilesDir(null)
-    private val localModelDir = File(externalFilesDir ?: context.filesDir, "models/wan22_turbo")
+    private val storageConfig = com.tiggy.qwenimage.data.ModelStorageConfig.get(context)
+    private val localModelDir: File get() = storageConfig.resolveModalityDirForRead("wan22_turbo")
 
     @Volatile
     private var activeWorker: InferenceWorkerClient? = null
