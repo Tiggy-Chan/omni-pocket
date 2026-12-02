@@ -65,6 +65,22 @@ class SdCliGenericImageCommandTest {
         assertFalse(cmd.contains("--vae-tiling"))
     }
 
+    @Test
+    fun supportsDiskStreamingOnHeavyModularImageModels() {
+        val cmd = buildSdCliGenericImageCommand(
+            options(useOpenCl = true).copy(
+                modelFile = File("/models/hub/flux2-9b/flux2-klein-9b-Q4_K_M.gguf"),
+                llmFile = File("/models/hub/_companions/Qwen3-8B-Q4_K_M.gguf"),
+                vaeFile = File("/models/hub/_companions/flux2_ae.safetensors"),
+                diskStreaming = true,
+                maxVramGb = 1.8f
+            )
+        )
+        assertEquals("disk", cmd.valueAfter("--params-backend"))
+        assertEquals("1.8", cmd.valueAfter("--max-vram"))
+        assertTrue(cmd.contains("--mmap"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnsupportedSampler() {
         buildSdCliGenericImageCommand(options().copy(sampler = "invalid_sampler"))

@@ -37,6 +37,21 @@ class SdCliCommandTest {
         assertEquals("480", command.valueAfter("-W"))
         assertEquals("832", command.valueAfter("-H"))
         assertTrue(command.contains("--diffusion-fa"))
+        assertTrue(command.contains("--mmap"))
+    }
+
+    @Test
+    fun supportsDiskStreamingForWanAndScalesBudgetByRamTier() {
+        val wanStreamCmd = buildSdCliVideoCommand(
+            options().copy(diskStreaming = true, maxVramGb = computeDiskStreamBudgetGb(12.0))
+        )
+        assertEquals("disk", wanStreamCmd.valueAfter("--params-backend"))
+        assertEquals("1.8", wanStreamCmd.valueAfter("--max-vram"))
+        assertTrue(wanStreamCmd.contains("--mmap"))
+        assertEquals(5.0f, computeDiskStreamBudgetGb(24.0), 0.01f)
+        assertEquals(2.8f, computeDiskStreamBudgetGb(16.0), 0.01f)
+        assertEquals(1.8f, computeDiskStreamBudgetGb(12.0), 0.01f)
+        assertEquals(1.2f, computeDiskStreamBudgetGb(8.0), 0.01f)
     }
 
     @Test

@@ -712,19 +712,19 @@ private fun VideoParamsSheet(
                 onClick = { viewModel.setVideoUseOpenCl(!settings.useOpenCl) },
                 trailing = { Switch(checked = settings.useOpenCl, onCheckedChange = null) }
             )
-            SettingRow(
-                title = tr(R.string.image_vae_tiling),
-                onClick = { viewModel.setVideoVaeTiling(!settings.vaeTiling) },
-                trailing = { Switch(checked = settings.vaeTiling, onCheckedChange = null) }
-            )
-            if (isMiniMaxH3) {
+            if (!isMiniMaxH3) {
                 SettingRow(
-                    title = tr(R.string.settings_video_disk_stream),
-                    detail = tr(R.string.settings_video_disk_stream_detail),
-                    onClick = { viewModel.setVideoDiskStreaming(!settings.diskStreaming) },
-                    trailing = { Switch(checked = settings.diskStreaming, onCheckedChange = null) }
+                    title = tr(R.string.image_vae_tiling),
+                    onClick = { viewModel.setVideoVaeTiling(!settings.vaeTiling) },
+                    trailing = { Switch(checked = settings.vaeTiling, onCheckedChange = null) }
                 )
             }
+            SettingRow(
+                title = tr(R.string.settings_video_disk_stream),
+                detail = tr(R.string.settings_video_disk_stream_detail),
+                onClick = { viewModel.setVideoDiskStreaming(!settings.diskStreaming) },
+                trailing = { Switch(checked = settings.diskStreaming, onCheckedChange = null) }
+            )
         }
     }
 }

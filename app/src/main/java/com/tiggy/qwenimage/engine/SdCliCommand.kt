@@ -97,6 +97,10 @@ internal fun buildSdCliVideoCommand(options: SdCliVideoOptions): List<String> {
                 add("--max-vram"); add(fmt(budget))
             }
         }
+        // Always enable read-only file-backed mmap so multi-GB text encoders (UMT5 / Qwen3-VL-32B) and
+        // DiT weights live in reclaimable Linux page cache instead of unreclaimable anonymous heap,
+        // preventing Android LMKD OOM kills on 12 GB and 16 GB phones.
+        add("--mmap")
         // MiniMax-H3's Video VAE is a 36-layer ViT with tile-normalized 3D RoPE trained strictly on
         // 256x256 square tiles (16x16 latents); overriding --vae-tile-size to non-square full frames
         // distorts RoPE coordinates and causes wavy moiré/grid artifacts. Omitting --vae-tiling lets
@@ -134,4 +138,15 @@ internal fun buildSdCliVideoCommand(options: SdCliVideoOptions): List<String> {
         }
         add("-o"); add(options.output.absolutePath)
     }
+}
+
+/**
+ * Computes the `--max-vram` streaming budget (GiB) for `--params-backend disk` scaled to physical
+ * Android RAM so 12 GB and 16 GB devices avoid LMKD kills while 24 GB flagships keep higher throughput.
+ */
+internal fun computeDiskStreamBudgetGb(totalRamGb: Double): Float = when {
+    totalRamGb >= 20.0 -> 5.0f
+    totalRamGb >= 14.0 -> 2.8f
+    totalRamGb >= 10.0 -> 1.8f
+    else -> 1.2f
 }

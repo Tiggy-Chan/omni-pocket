@@ -132,11 +132,15 @@ class LocalSdImageEngine(
         check(activeWorker == null) { "已有图像任务正在执行" }
         if (!outputDirectory.isDirectory && !outputDirectory.mkdirs()) throw IOException("无法创建输出目录")
 
-        val requiredRamBytes = (model.totalBytes * 1.4).toLong().coerceIn(4_500_000_000L, 12_000_000_000L)
+        val hwRamGb = runCatching { com.tiggy.qwenimage.data.DeviceHardwareProbe.read(context).totalRamGb }.getOrDefault(12.0)
+        val useDiskStreaming = model.totalBytes >= 4_500_000_000L && hwRamGb < 18.0
+        val maxVramGb = if (useDiskStreaming) computeDiskStreamBudgetGb(hwRamGb) else null
+        val requiredRamBytes = (model.totalBytes * if (useDiskStreaming) 1.05 else 1.4).toLong()
+            .coerceIn(4_500_000_000L, if (useDiskStreaming) 10_000_000_000L else 12_000_000_000L)
         MemoryGuardrails.checkBeforeRun(
             context = context,
             requiredTotalRamBytes = requiredRamBytes,
-            requiredAvailRamBytes = (requiredRamBytes * 0.40).toLong().coerceAtLeast(1_800_000_000L),
+            requiredAvailRamBytes = (requiredRamBytes * if (useDiskStreaming) 0.30 else 0.40).toLong().coerceAtLeast(1_600_000_000L),
             taskLabel = model.name
         )
 
@@ -155,6 +159,7 @@ class LocalSdImageEngine(
                     initImageFile = copied
                 }
             }
+            val effectiveVaeTiling = settings.vaeTiling || useDiskStreaming || (hwRamGb < 14.0 && maxOf(settings.width, settings.height) >= 768)
             val options = SdCliGenericImageOptions(
                 modelFile = modelFile,
                 output = partialFile,
@@ -173,8 +178,10 @@ class LocalSdImageEngine(
                 initImage = initImageFile,
                 strength = settings.strength,
                 sampler = settings.sampler,
-                vaeTiling = settings.vaeTiling,
-                flashAttn = settings.useOpenCl
+                vaeTiling = effectiveVaeTiling,
+                flashAttn = settings.useOpenCl,
+                diskStreaming = useDiskStreaming,
+                maxVramGb = maxVramGb
             )
             onUpdate(
                 EngineUpdate(

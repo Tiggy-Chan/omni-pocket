@@ -164,8 +164,17 @@ class VideoEngine(
         val weights = resolveVideoWeights(settings.modelId)
         val isMiniMaxH3 = weights.arch == VideoModelArch.MINIMAX_H3
         settings.validateOnDevice(isMiniMaxH3)
+        val hwRamGb = runCatching { DeviceHardwareProbe.read(context).totalRamGb }.getOrDefault(12.0)
+        // Enable disk streaming for ALL video architectures (MiniMax-H3 and Wan2.2/Wan2.1) whenever
+        // requested, and force-enable for MiniMax-H3 on <20 GB phones so 12 GB / 16 GB devices avoid LMKD kills.
+        val useDiskStreaming = settings.diskStreaming || (isMiniMaxH3 && hwRamGb < 20.0)
         val requiredTotalRam = if (isMiniMaxH3) 10_000_000_000L else 7_500_000_000L
-        val requiredAvailRam = if (isMiniMaxH3) 4_200_000_000L else 3_200_000_000L
+        val requiredAvailRam = when {
+            isMiniMaxH3 && useDiskStreaming -> 3_200_000_000L
+            isMiniMaxH3 -> 4_200_000_000L
+            useDiskStreaming -> 2_400_000_000L
+            else -> 3_200_000_000L
+        }
         val memCheck = MemoryGuardrails.checkBeforeRun(
             context = context,
             requiredTotalRamBytes = requiredTotalRam,
@@ -207,12 +216,9 @@ class VideoEngine(
                 scheduler = null
                 extraSampleArgs = null
             }
-            // Always honor disk streaming for MiniMax-H3: its 3-stage weights (8.5 GB TE + 6.7 GB DiT +
-            // 3.4 GB Video/Audio VAE) exceed 15 GB RSS if kept resident together, triggering Android LMKD
-            // kills during VAE decode even on 24 GB phones.
-            val useDiskStreaming = isMiniMaxH3 && settings.diskStreaming
-            val maxVramGb = if (useDiskStreaming) computeDiskStreamBudgetGb() else null
-            val effectiveVaeTiling = if (isMiniMaxH3) false else settings.vaeTiling
+            val maxVramGb = if (useDiskStreaming) computeDiskStreamBudgetGb(hwRamGb) else null
+            // Preserve MiniMax-H3 native 256x256 ViT RoPE tiling; auto-enable VAE tiling on <=14 GB phones for Wan.
+            val effectiveVaeTiling = if (isMiniMaxH3) false else (settings.vaeTiling || hwRamGb < 14.0)
 
             val options = SdCliVideoOptions(
                 diffusionModel = weights.dit,
@@ -344,15 +350,6 @@ class VideoEngine(
         }
         val files = requiredLocalFiles()
         return ResolvedVideoWeights(files.getValue(DIT), files.getValue(T5), files.getValue(VAE), "Wan2.2 Turbo")
-    }
-
-    private fun computeDiskStreamBudgetGb(): Float {
-        val ramGb = runCatching { DeviceHardwareProbe.read(context).totalRamGb }.getOrDefault(12.0)
-        return when {
-            ramGb >= 20.0 -> 6.0f
-            ramGb >= 14.0 -> 3.5f
-            else -> 2.5f
-        }
     }
 
     private fun dispatchEvent(event: SdCliEvent, onUpdate: (EngineUpdate) -> Unit) {

@@ -24,7 +24,9 @@ internal data class SdCliGenericImageOptions(
     val strength: Double = 0.75,
     val sampler: String = "euler",
     val vaeTiling: Boolean = true,
-    val flashAttn: Boolean = false
+    val flashAttn: Boolean = false,
+    val diskStreaming: Boolean = false,
+    val maxVramGb: Float? = null
 )
 
 internal fun buildSdCliGenericImageCommand(options: SdCliGenericImageOptions): List<String> {
@@ -59,8 +61,17 @@ internal fun buildSdCliGenericImageCommand(options: SdCliGenericImageOptions): L
             add("--diffusion-fa")
         } else {
             add("--backend"); add("cpu")
-            add("--offload-to-cpu")
+            if (!options.diskStreaming) {
+                add("--offload-to-cpu")
+            }
             if (options.flashAttn) add("--diffusion-fa")
+        }
+        if (options.diskStreaming) {
+            add("--params-backend"); add("disk")
+            val budget = options.maxVramGb
+            if (budget != null && budget.isFinite() && budget > 0f) {
+                add("--max-vram"); add(number(budget.toDouble()))
+            }
         }
         if (options.vaeTiling) add("--vae-tiling")
         add("--mmap")
