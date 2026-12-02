@@ -708,4 +708,6 @@
     <string name="chat_sys_use_global">恢復全域</string>
     <string name="chat_sys_save_global">設為全域預設</string>
     <string name="chat_sys_apply_session">套用到目前對話</string>
+    <string name="music_export_abc">匯出 .abc 樂譜</string>
+    <string name="music_export_midi">匯出 MIDI (.mid)</string>
 </resources>

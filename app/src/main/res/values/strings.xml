@@ -708,4 +708,6 @@
     <string name="chat_sys_use_global">Use global</string>
     <string name="chat_sys_save_global">Set as default</string>
     <string name="chat_sys_apply_session">Apply to chat</string>
+    <string name="music_export_abc">Export .abc</string>
+    <string name="music_export_midi">Export MIDI (.mid)</string>
 </resources>

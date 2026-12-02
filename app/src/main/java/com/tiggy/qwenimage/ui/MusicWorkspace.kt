@@ -672,16 +672,20 @@ private fun musicSliderColors(): SliderColors = SliderDefaults.colors(
 @Composable
 private fun MusicScoreSheet(track: MusicTrack, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val score = track.abcScore.orEmpty()
+    val title = track.title.ifBlank { tr(R.string.music_untitled) }
     val abcLabel = tr(R.string.music_abc_score)
     val abcCopied = tr(R.string.music_abc_copied)
+    val shareTitle = tr(R.string.export_share_title)
+    val exportFailedFmt = tr(R.string.export_failed_fmt, "%s")
     val keySig = abcHeaderValue(score, "K")?.let { tr(R.string.music_key_sig, it) }
     val timeSig = abcHeaderValue(score, "M")?.let { tr(R.string.music_time_sig, it) }
     val details = listOfNotNull(keySig, timeSig).joinToString(" · ")
     OmniSheet(tr(R.string.music_score), onDismiss) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(track.title.ifBlank { tr(R.string.music_untitled) }, color = OmniColors.Ink, style = MaterialTheme.typography.bodyLarge,
+                Text(title, color = OmniColors.Ink, style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (details.isNotEmpty()) {
                     Text(details, color = OmniColors.Dim, style = MaterialTheme.typography.labelSmall)
@@ -693,8 +697,46 @@ private fun MusicScoreSheet(track: MusicTrack, onDismiss: () -> Unit) {
                 Text(tr(R.string.common_copy))
             }
         }
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ComposerChip(
+                label = tr(R.string.music_export_abc),
+                onClick = {
+                    scope.launch {
+                        runCatching {
+                            val file = MediaExportBridge.exportAbcScore(context, title, score)
+                            shareMediaFile(context, file, "text/plain", shareTitle)
+                        }.onFailure { err ->
+                            Toast.makeText(context, String.format(exportFailedFmt, err.message ?: ""), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                icon = Icons.Outlined.Share
+            )
+            ComposerChip(
+                label = tr(R.string.music_export_midi),
+                onClick = {
+                    scope.launch {
+                        runCatching {
+                            val file = MediaExportBridge.exportAbcToMidi(
+                                context = context,
+                                title = title,
+                                abcScore = score,
+                                fallbackBpm = track.bpm.takeIf { it in 30..300 } ?: 120
+                            )
+                            shareMediaFile(context, file, "audio/midi", shareTitle)
+                        }.onFailure { err ->
+                            Toast.makeText(context, String.format(exportFailedFmt, err.message ?: ""), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                icon = Icons.Outlined.Piano
+            )
+        }
         Box(
-            Modifier.fillMaxWidth().heightIn(max = 420.dp)
+            Modifier.fillMaxWidth().heightIn(max = 400.dp)
                 .clip(RoundedCornerShape(10.dp)).background(OmniColors.Field)
                 .verticalScroll(rememberScrollState())
         ) {

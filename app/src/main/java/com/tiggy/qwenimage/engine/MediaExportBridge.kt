@@ -239,6 +239,31 @@ object MediaExportBridge {
         out
     }
 
+    suspend fun exportAbcScore(
+        context: Context,
+        title: String,
+        abcScore: String
+    ): File = withContext(Dispatchers.IO) {
+        require(abcScore.isNotBlank()) { "ABC 乐谱内容为空" }
+        val safe = ExportFormatters.sanitizeExportFileName(title, "omni_score")
+        val out = File(exportDir(context), "${safe}_${System.currentTimeMillis() / 1000}.abc")
+        out.writeText(abcScore, Charsets.UTF_8)
+        out
+    }
+
+    suspend fun exportAbcToMidi(
+        context: Context,
+        title: String,
+        abcScore: String,
+        fallbackBpm: Int = 120
+    ): File = withContext(Dispatchers.IO) {
+        val converted = AbcToMidiConverter.convert(abcScore, fallbackBpm = fallbackBpm)
+        val safe = ExportFormatters.sanitizeExportFileName(title, "omni_score")
+        val out = File(exportDir(context), "${safe}_${System.currentTimeMillis() / 1000}.mid")
+        out.writeBytes(converted.bytes)
+        out
+    }
+
     /**
      * Renders clean paginated A4 PDF using Android's native [PdfDocument] and [StaticLayout]
      * so CJK and Latin text wrap naturally with zero third-party PDF libraries.
