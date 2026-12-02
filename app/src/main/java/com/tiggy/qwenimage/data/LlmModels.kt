@@ -223,6 +223,11 @@ data class LlmMessage(
     }
 }
 
+data class SystemPromptPreset(
+    val id: String,
+    val prompt: String
+)
+
 data class LlmConversation(
     val id: String,
     val title: String,
@@ -230,19 +235,25 @@ data class LlmConversation(
     val thinking: Boolean = false,
     val messages: List<LlmMessage> = emptyList(),
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** Optional per-conversation system prompt overriding the global default in Settings. */
+    val systemPrompt: String? = null
 ) {
     init {
         require(id.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "会话 ID 无效" }
         require(title.length <= 120 && modelId.matches(Regex("[A-Za-z0-9_.:-]{1,120}"))) { "会话信息无效" }
+        require(systemPrompt == null || systemPrompt.length <= MAX_SYSTEM_PROMPT_CHARS) { "系统提示词过长" }
         require(messages.size <= 500 && messages.all { it.content.length + it.reasoning.length <= 1_000_000 }) {
             "会话内容超出存储上限"
         }
     }
 
-    fun modelMessages(systemPrompt: String = SYSTEM_PROMPT): List<Pair<String, String>> = buildList {
-        val effectiveSystem = systemPrompt.trim().ifBlank { SYSTEM_PROMPT }
-        add("system" to effectiveSystem)
+    fun effectiveSystemPrompt(globalSystemPrompt: String = SYSTEM_PROMPT): String =
+        systemPrompt?.trim()?.takeIf { it.isNotBlank() }
+            ?: globalSystemPrompt.trim().ifBlank { SYSTEM_PROMPT }
+
+    fun modelMessages(globalSystemPrompt: String = SYSTEM_PROMPT): List<Pair<String, String>> = buildList {
+        add("system" to effectiveSystemPrompt(globalSystemPrompt))
         val usable = messages.filter { it.status != LlmMessageStatus.Failed && it.content.isNotBlank() }
         usable.forEachIndexed { index, message ->
             if (message.role == "user") {
@@ -260,11 +271,33 @@ data class LlmConversation(
     fun toJson() = JSONObject().apply {
         put("id", id); put("title", title); put("modelId", modelId); put("thinking", thinking)
         put("createdAt", createdAt); put("updatedAt", updatedAt)
+        if (!systemPrompt.isNullOrBlank()) put("systemPrompt", systemPrompt)
         put("messages", JSONArray().apply { messages.forEach { put(it.toJson()) } })
     }
 
     companion object {
+        const val MAX_SYSTEM_PROMPT_CHARS = 4_000
         const val SYSTEM_PROMPT = "You are a helpful assistant. Answer in the user's language. Be accurate and concise."
+
+        val PRESETS: List<SystemPromptPreset> = listOf(
+            SystemPromptPreset("default", SYSTEM_PROMPT),
+            SystemPromptPreset(
+                "concise",
+                "请用用户的语言直接给出结论和关键要点，避免客套话和冗余铺垫。"
+            ),
+            SystemPromptPreset(
+                "translator",
+                "你是专业翻译与文字润色助手。请准确自然地在中文、英文及其他语言之间互译，保留原意、语气与专业术语，不要擅自扩写。"
+            ),
+            SystemPromptPreset(
+                "coding",
+                "你是严谨的软件工程助手。先简明说明思路，再给出清晰、可维护的代码实现，并指出关键边界条件或潜在风险。"
+            ),
+            SystemPromptPreset(
+                "analyst",
+                "请结构化拆解问题，清楚区分确定事实与推测假设，客观对比各方案的利弊与权衡。"
+            )
+        )
 
         fun fromJson(json: JSONObject) = LlmConversation(
             id = json.getString("id"), title = json.optString("title", "新对话"),
@@ -272,7 +305,8 @@ data class LlmConversation(
             messages = (json.optJSONArray("messages") ?: JSONArray()).let { array ->
                 (0 until array.length()).map { LlmMessage.fromJson(array.getJSONObject(it)) }
             },
-            createdAt = json.optLong("createdAt"), updatedAt = json.optLong("updatedAt")
+            createdAt = json.optLong("createdAt"), updatedAt = json.optLong("updatedAt"),
+            systemPrompt = json.optString("systemPrompt").takeIf { it.isNotBlank() }?.take(MAX_SYSTEM_PROMPT_CHARS)
         )
     }
 }

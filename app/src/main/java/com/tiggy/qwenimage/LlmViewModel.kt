@@ -300,12 +300,20 @@ class LlmViewModel(
     }
 
     fun setSystemPrompt(value: String) {
-        val trimmed = value.take(2_000)
+        val trimmed = value.take(LlmConversation.MAX_SYSTEM_PROMPT_CHARS)
         prefs.edit().putString("systemPrompt", trimmed).apply()
         _state.update { it.copy(systemPrompt = trimmed) }
     }
 
     fun resetSystemPrompt() = setSystemPrompt(LlmConversation.SYSTEM_PROMPT)
+
+    fun setConversationSystemPrompt(value: String?) {
+        val selected = _state.value.selectedId ?: return
+        val normalized = value?.trim()?.take(LlmConversation.MAX_SYSTEM_PROMPT_CHARS)?.takeIf { it.isNotBlank() }
+        updateConversation(selected) { current ->
+            current.copy(systemPrompt = normalized, updatedAt = System.currentTimeMillis())
+        }
+    }
 
     fun setMnnUseOpenCl(value: Boolean) {
         prefs.edit().putBoolean("mnnUseOpenCl", value).apply()
@@ -998,7 +1006,7 @@ class LlmViewModel(
                     topK = 40,
                     repeatPenalty = snapshot.repeatPenalty
                 )
-                val systemPrompt = snapshot.systemPrompt.trim().ifBlank { LlmConversation.SYSTEM_PROMPT }
+                val systemPrompt = conversation.effectiveSystemPrompt(snapshot.systemPrompt)
                 val hubModel = withContext(Dispatchers.IO) { hubRepository.find(modelId) }
 
                 val effectiveCtx: Int

@@ -698,4 +698,14 @@
     <string name="storage_add_linked_dir">Add shared folder</string>
     <string name="storage_rescan">Rescan</string>
     <string name="storage_scanning">Scanning…</string>
+    <string name="chat_sys_scope_session">Using custom system prompt for this chat</string>
+    <string name="chat_sys_scope_global">Inheriting global default from Settings</string>
+    <string name="chat_sys_preset_default">Default</string>
+    <string name="chat_sys_preset_concise">Concise</string>
+    <string name="chat_sys_preset_translator">Translator</string>
+    <string name="chat_sys_preset_coding">Coding</string>
+    <string name="chat_sys_preset_analyst">Analysis</string>
+    <string name="chat_sys_use_global">Use global</string>
+    <string name="chat_sys_save_global">Set as default</string>
+    <string name="chat_sys_apply_session">Apply to chat</string>
 </resources>

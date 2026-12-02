@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -87,6 +89,7 @@ import com.tiggy.qwenimage.R
 import com.tiggy.qwenimage.data.ExtractedDocument
 import com.tiggy.qwenimage.data.KnowledgeBaseSummary
 import com.tiggy.qwenimage.data.LlmCitation
+import com.tiggy.qwenimage.data.LlmConversation
 import com.tiggy.qwenimage.data.LlmMessage
 import com.tiggy.qwenimage.data.LlmMessageStatus
 import com.tiggy.qwenimage.engine.DocumentQuickAction
@@ -108,6 +111,7 @@ fun LlmChatScreen(
     val kbState by kbViewModel.state.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf(false) }
     var pickingKb by remember { mutableStateOf(false) }
+    var editingSystemPrompt by remember { mutableStateOf(false) }
     var showExportMenu by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
@@ -159,6 +163,26 @@ fun LlmChatScreen(
                 onManageKnowledgeBases()
             },
             onDismiss = { pickingKb = false }
+        )
+    }
+    if (editingSystemPrompt) {
+        ChatSystemPromptSheet(
+            conversationPrompt = conversation?.systemPrompt,
+            globalPrompt = state.systemPrompt,
+            onApplyConversation = { prompt ->
+                viewModel.setConversationSystemPrompt(prompt)
+                editingSystemPrompt = false
+            },
+            onSaveGlobal = { prompt ->
+                viewModel.setSystemPrompt(prompt)
+                viewModel.setConversationSystemPrompt(null)
+                editingSystemPrompt = false
+            },
+            onResetToGlobal = {
+                viewModel.setConversationSystemPrompt(null)
+                editingSystemPrompt = false
+            },
+            onDismiss = { editingSystemPrompt = false }
         )
     }
 
@@ -215,6 +239,20 @@ fun LlmChatScreen(
                             }
                         )
                     }
+                }
+            }
+            val hasCustomPrompt = !conversation?.systemPrompt.isNullOrBlank()
+            IconButton(onClick = { editingSystemPrompt = true }, enabled = !state.busy, modifier = Modifier.size(48.dp)) {
+                Box(
+                    Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (hasCustomPrompt) OmniColors.AccentSoft else Color.Transparent),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Outlined.Tune, tr(R.string.settings_system_prompt),
+                        tint = (if (hasCustomPrompt) OmniColors.Accent else OmniColors.Muted).copy(alpha = if (state.busy) 0.5f else 1f),
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
             IconButton(onClick = { viewModel.setThinking(!thinking) }, enabled = !state.busy, modifier = Modifier.size(48.dp)) {
@@ -534,6 +572,80 @@ private fun CitationsDisclosure(messageId: String, citations: List<LlmCitation>)
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatSystemPromptSheet(
+    conversationPrompt: String?,
+    globalPrompt: String,
+    onApplyConversation: (String) -> Unit,
+    onSaveGlobal: (String) -> Unit,
+    onResetToGlobal: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isPerChat = !conversationPrompt.isNullOrBlank()
+    var draft by remember(conversationPrompt, globalPrompt) {
+        mutableStateOf(conversationPrompt?.takeIf { it.isNotBlank() } ?: globalPrompt)
+    }
+    val presetLabels = mapOf(
+        "default" to tr(R.string.chat_sys_preset_default),
+        "concise" to tr(R.string.chat_sys_preset_concise),
+        "translator" to tr(R.string.chat_sys_preset_translator),
+        "coding" to tr(R.string.chat_sys_preset_coding),
+        "analyst" to tr(R.string.chat_sys_preset_analyst)
+    )
+    OmniSheet(tr(R.string.settings_system_prompt), onDismiss) {
+        Column(
+            Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                tr(if (isPerChat) R.string.chat_sys_scope_session else R.string.chat_sys_scope_global),
+                color = if (isPerChat) OmniColors.Accent else OmniColors.Muted,
+                style = MaterialTheme.typography.labelSmall
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(LlmConversation.PRESETS, key = { it.id }) { preset ->
+                    ComposerChip(
+                        label = presetLabels[preset.id] ?: preset.id,
+                        onClick = { draft = preset.prompt },
+                        selected = draft.trim() == preset.prompt.trim()
+                    )
+                }
+            }
+            OmniTextField(
+                value = draft,
+                onValueChange = { draft = it.take(LlmConversation.MAX_SYSTEM_PROMPT_CHARS) },
+                label = tr(R.string.settings_system_prompt),
+                placeholder = LlmConversation.SYSTEM_PROMPT,
+                minLines = 4,
+                maxLines = 8,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isPerChat) {
+                    TextButton(onClick = onResetToGlobal) {
+                        Text(tr(R.string.chat_sys_use_global), color = OmniColors.Muted)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = { onSaveGlobal(draft.trim().ifBlank { LlmConversation.SYSTEM_PROMPT }) }
+                ) {
+                    Text(tr(R.string.chat_sys_save_global), color = OmniColors.Muted)
+                }
+                TextButton(
+                    onClick = { onApplyConversation(draft) }
+                ) {
+                    Text(tr(R.string.chat_sys_apply_session), color = OmniColors.Accent)
                 }
             }
         }

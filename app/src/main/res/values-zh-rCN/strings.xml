@@ -698,4 +698,14 @@
     <string name="storage_add_linked_dir">添加共享目录</string>
     <string name="storage_rescan">重新扫描</string>
     <string name="storage_scanning">扫描中…</string>
+    <string name="chat_sys_scope_session">当前会话使用独立系统提示词</string>
+    <string name="chat_sys_scope_global">当前会话跟随设置中的全局默认系统提示词</string>
+    <string name="chat_sys_preset_default">通用默认</string>
+    <string name="chat_sys_preset_concise">精简直答</string>
+    <string name="chat_sys_preset_translator">翻译润色</string>
+    <string name="chat_sys_preset_coding">编程助手</string>
+    <string name="chat_sys_preset_analyst">深度分析</string>
+    <string name="chat_sys_use_global">恢复全局</string>
+    <string name="chat_sys_save_global">设为全局默认</string>
+    <string name="chat_sys_apply_session">应用到当前会话</string>
 </resources>

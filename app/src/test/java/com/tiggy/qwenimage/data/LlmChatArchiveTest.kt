@@ -55,4 +55,27 @@ class LlmChatArchiveTest {
         assertEquals("4" to "先计算", splitReasoning("先计算</think>4", thinking = true))
         assertEquals("" to "尚未完成", splitReasoning("尚未完成", thinking = true))
     }
+
+    @Test
+    fun perConversationSystemPromptOverridesGlobalAndRoundTrips() {
+        val customPrompt = "你是严谨的软件工程助手。"
+        val conversation = LlmConversation(
+            id = "sys-1",
+            title = "代码审查",
+            modelId = "qwen35-0.8b",
+            systemPrompt = customPrompt,
+            messages = listOf(LlmMessage("u1", "user", "检查这段代码"))
+        )
+        assertEquals(customPrompt, conversation.effectiveSystemPrompt("Global fallback"))
+        assertEquals(
+            listOf("system" to customPrompt, "user" to "检查这段代码"),
+            conversation.modelMessages("Global fallback")
+        )
+        val snapshot = LlmChatSnapshot(listOf(conversation), "sys-1")
+        val restored = LlmChatArchive.parse(LlmChatArchive.serialize(snapshot))
+        assertEquals(customPrompt, restored.conversations.single().systemPrompt)
+
+        val inherited = conversation.copy(systemPrompt = null)
+        assertEquals("Global fallback", inherited.effectiveSystemPrompt("Global fallback"))
+    }
 }
