@@ -8,8 +8,8 @@
 <h1 align="center">Omni Pocket</h1>
 
 <p align="center">
-  <strong>六种模态，全部装进口袋。全端本地离线，零云端依赖。</strong><br />
-  运行在 Android 手机端（<code>arm64-v8a</code>）的本地多模态 AI 对话、决策、图像、音乐、视频与语音（TTS）工作台。
+  <strong>八种模态，全部装进口袋。全端本地离线，零云端依赖。</strong><br />
+  运行在 Android 手机端（<code>arm64-v8a</code>）的本地多模态 AI 对话（含离线语音通话）、决策、图像与精修、音乐、视频、语音（TTS）、转写（ASR）与文档扫描（OCR）工作台。
 </p>
 
 <p align="center">
@@ -63,16 +63,18 @@
 
 ---
 
-## 六大本地模态与推理引擎
+## 八大本地模态与推理引擎
 
 | 模态 | 内置与社区模型生态 | 本机推理引擎与加速 | 核心能力 |
 | :--- | :--- | :--- | :--- |
-| **对话** | 内置 `Qwen3.5 0.8B / 2B / 4B`（MNN）、`Inkling-2-Mini`（MoE · 识图）+ 任意单文件 **GGUF**（`Qwen3.5`、`Qwen3-VL`、`MiniCPM5`、`Gemma 4`、`Gemma 3`、`Qwen3`、`Llama 3`、`DeepSeek-R1`）及配套 **`mmproj`** 视觉文件、社区 MNN 包与 GGUF 嵌入模型（`bge-small-zh-v1.5`） | `libMNN.so`（含 MNN 3.6.2 模板与词表修复 + KleidiAI）+ `llama.cpp`（`mtmd` 视觉 + **Arm KleidiAI**、`-O3`、`armv8.2-a+dotprod+fp16`、高通 **Hexagon HTP 多虚拟会话 NPU** / Vulkan / OpenCL GPU 与自动 CPU/低内存降级、省电/均衡/性能温控档位） | 流式输出、`<think>` 折叠、**单会话独立系统提示词与快捷预设**、**多模态识图对话**（`mmproj`）、**文档阅读摘要**（`.pdf`/`.docx`/`.md`/`.html`/`.txt` Map-Reduce）、**本地知识库 RAG**（SQLite 向量检索与引用来源）、`512–131072` 上下文与 OOM 自动降级、KV 量化与前缀复用、Markdown / PDF 导出 |
+| **对话与语音通话** | 内置 `Qwen3.5 0.8B / 2B / 4B`（MNN）、`Inkling-2-Mini`（MoE · 识图）、**LFM3-Audio 2B**（原生 S2S）+ 任意单文件 **GGUF**（`Qwen3.5`、`Qwen3-VL`、`MiniCPM5`、`Gemma 4`、`Qwen3`、`Llama 3`、`DeepSeek-R1`）及 **`mmproj`**、社区 MNN 包与 GGUF 嵌入模型 | `libMNN.so` + `llama.cpp`（`mtmd` 识图 + **Arm KleidiAI** + Hexagon NPU / Vulkan / OpenCL）+ `libyue2_jni.so`（`audio.cpp`） | 流式输出、`<think>` 折叠、单会话系统提示词、多模态识图、**对话离线语音输入**、**离线语音通话**（任意对话模型级联或原生 `LFM3-Audio` S2S）、文档摘要、**本地知识库 RAG**、Markdown / PDF 导出 |
 | **决策** | 内置 [`baselabs/elephant-1`](https://huggingface.co/baselabs/elephant-1) 9B（`Q4_K_M`）+ 社区 **OneJev 1.6（0.8B / 4B / 9B）** 与 **Elephant-1** 单文件 GGUF（`qev-labels-v2`） | `llama.cpp` + Arm KleidiAI（块双向全注意力、ARMv8.2 dotprod+fp16、可调 CPU 线程） | 单次前向输出 **选择（Choice）**、**判断（Yes/No）**、**评分（Score）** 的校准概率分布与置信度，支持 Markdown / PDF 导出 |
-| **图像** | **Qwen-Image 2.1**、**MOSS-Image SFT**，以及社区 **FLUX.3 Image Klein**、**ERNIE-Image-Turbo**、**Z-Image-Turbo**、**FLUX.2-Klein 4B/9B** 与 **SD 1.5 / SDXL** 权重 | MNN（int4 编码器 + OpenCL DiT）与统一 16KB 页对齐 `libsd_jni.so`（`stable-diffusion.cpp` OpenCL + `--mmap` + 重负载自动磁盘流式 + VAE 分块，独立 `:engine` 进程运行） | 文生图、通用 **图生图（img2img）**（可调重绘强度）与参考图编辑（`Qwen-Image`、`FLUX.3/FLUX.2`、`SD 1.5 / SDXL`）、多区域坐标布局、共享组件自动复用 |
+| **图像与精修** | **Qwen-Image 2.1**、**MOSS-Image SFT**、**Real-ESRGAN 4×**（17 MB）、**BiRefNet-lite**（109 MB · MIT），以及社区 **FLUX.3/2-Klein**、**ERNIE-Image-Turbo**、**Z-Image-Turbo**、**SD 1.5 / SDXL** | MNN + 统一 16KB 页对齐 `libsd_jni.so`（`stable-diffusion.cpp` OpenCL + `--mmap` + 磁盘流式 + ESRGAN 超分）+ 16KB 页对齐 `onnxruntime-android` | 文生图、图生图与参考图编辑、**4× 超分放大**、**离线发丝级智能抠图（透明 PNG）**、**局部涂抹重绘（Inpaint Mask）**、**线稿控制（ControlNet Canny）**、多区域布局 |
 | **音乐** | 内置 **YuE2-3B** + 可下载 **ACE-Step 1.5 Turbo/Base**、**HeartMuLa 3B**、**Stable Audio 3 Small/Medium** GGUF | 统一 16KB 页对齐 `libyue2_jni.so`（[audio.cpp](https://github.com/0xShug0/audio.cpp)，`armv8.2-a+dotprod` CPU + **Vulkan GPU**，独立 `:engine` 进程运行） | 48 kHz 立体声 WAV 合成，支持人声/纯音乐/音效，旋律思考链同步输出可读 **ABC 乐谱** 并支持一键导出 **`.abc` 与标准 MIDI（`.mid`）** 进 DAW 二次编曲，支持原生 `MediaCodec` 导出 `.m4a` |
 | **视频** | 内置 **Wan2.2-TI2V-5B-Turbo** + 社区 **MiniMax-H3（pi-H3 2/4 步音画同步）**、**Wan2.2-5B**、**Wan2.1-1.3B** GGUF DiT 权重 | 统一 16KB 页对齐 `libsd_jni.so`（`SD_WEBM=ON`、`pi-Flow` 调度器、**全架构 `--mmap` + 磁盘流式加载** 与 12GB/16GB 内存预算自适应、`diffusion=GPUOpenCL, te=CPU, vae=CPU`，独立 `:engine` 进程） | 文生视频与首帧/参考图生视频（`FL2VA` / `Ref2VA`）、原生 24 fps 音画同步 WebM、原生 `MediaCodec` 转 `.mp4`（H.264/AAC）分享、VAE 分块解码 |
 | **语音（TTS）** | 内置 **Ming-3.0-tts 0.5B**（MIT，44.1 kHz，Q8_0 1.62 GB）+ 可下载 **MOSS-TTS-Nano 100M**（184 MB）、**Breeze TTS 2**、**VoxCPM2**、**Qwen3-TTS 12Hz** 与 **Phonon 31M（英文 81 MB）** 单文件 GGUF | 统一 16KB 页对齐 `libyue2_jni.so`（[audio.cpp](https://github.com/0xShug0/audio.cpp)，`armv8.2-a+dotprod` CPU + **Vulkan GPU**，独立 `:engine` 进程，零 `espeak-ng`/Python 依赖） | 全端离线语音合成、**零样本声音克隆**（自动通过 `MediaCodec` 解码 WAV/MP3/M4A 参考音）、**自然语言捏声音（Voice Design）**、14 种副语言标签、情绪/语速/粤语/川渝话控制、**对话页一键本地朗读**，支持 `.wav` / `.m4a` 导出分享 |
+| **转写（ASR）** | 内置 **SenseVoice-Small**（Apache-2.0 · 242 MB · 23 语种）+ 可下载 **Qwen3-ASR 0.6B/1.7B**、**MOSS-Transcribe-Diarize**（说话人分离+时间戳）、**Parakeet-TDT 0.6B v3**、**Nemotron 3.5 ASR** 与 **Fun-ASR-Nano** GGUF | 统一 16KB 页对齐 `libyue2_jni.so`（`audio.cpp`，CPU NEON + Vulkan GPU，独立 `:engine` 进程）+ 原生 `AudioRecord` 与 `MediaCodec` 音视频解码 | 离线实时录音转文字、音视频导入生成 **SRT 字幕**、说话人分离分段、**一键交由本地对话模型整理会议纪要**、支持 `.txt` / `.srt` / `.md` 导出 |
+| **扫描（OCR）** | 内置 **PaddleOCR-VL 1.5**（0.9B · Q8_0 + FP16 · 1.28 GB · Apache-2.0 · 109 语种）+ 可下载 **PaddleOCR-VL 1.8**、**DeepSeek-OCR-2** 或复用任意已装 `mmproj` 识图模型 | 零新增引擎，直接复用仓内 `llama.cpp`（`mtmd` 视觉投影 + Vulkan GPU / CPU 自动降级）+ Android 原生 `PdfRenderer` | 离线拍照扫描、图片与 **PDF 页面解析**，本机直出干净 **Markdown、复杂表格、LaTeX 公式与图表**，支持**一键发往对话追问**与**一键存入本地知识库（RAG）** |
 
 ---
 
@@ -86,7 +88,7 @@
   <img src="docs/assets/showcase/ui-dark-zh.png" width="19%" alt="深色主题下的本地对话界面" />
 </p>
 
-- **全模态实时能力榜单（`能力参考`）**：直接拉取并展示 [Artificial Analysis](https://artificialanalysis.ai/) 全部 6 大模态公开排行榜（`开源 LLM`、`Decision Index v2.1`、`图像 T2I`、`视频 T2V`、`音乐人声与纯音乐`、`语音 TTS 同音色克隆与原生音色`），同时接入 [Jev Decision Index](https://huggingface.co/spaces/multimodalart/jev-decision-index) 与 [Hugging Face Open LLM Leaderboard (≤10B)](https://huggingface.co/spaces/open-llm-leaderboard/open_llm_leaderboard)；清晰标注原始数据来源与原文链接，支持本地磁盘缓存、离线端侧精选降级、按当前手机内存实时评估流畅度，并可一键跳转到 Hugging Face 搜索下载。
+- **全模态实时能力榜单（`能力参考`）**：直接拉取并展示 [Artificial Analysis](https://artificialanalysis.ai/) 9 大赛道公开排行榜（`开源 LLM`、`Decision Index v2.1`、`图像 T2I` 与 `图像编辑`、`视频 T2V`、`音乐人声与纯音乐`、`语音 TTS 同音色克隆与原生音色`、`端到端语音通话 S2S`、`语音转写 STT AA-WER`），同时接入 [Jev Decision Index](https://huggingface.co/spaces/multimodalart/jev-decision-index) 与 [Hugging Face Open LLM Leaderboard (≤10B)](https://huggingface.co/spaces/open-llm-leaderboard/open_llm_leaderboard)；清晰标注原始数据来源与原文链接，支持本地磁盘缓存、离线端侧精选降级、按当前手机内存实时评估流畅度，并可一键跳转到 Hugging Face 搜索下载。
 - **Hugging Face 与国内镜像无缝切换**：在 **模型 → 切换源** 或 **设置 → 模型下载镜像** 中一键切换 `Hugging Face (https://huggingface.co)`、`HF-Mirror 国内镜像 (https://hf-mirror.com)`（中国大陆语言环境默认启用）或自定义 HTTPS 镜像，支持填写受限仓库 Access Token 与延迟测速。数 GB 权重通过 `ModelDownloadService` 前台服务后台稳定下载，支持断点续传、严格 `Content-Range` 校验与 SHA-256 / LFS OID 完整性校验。
 - **自定义共享模型目录、零复制外部挂载与原生导出分享**：默认免权限使用应用私有目录，也可在 **模型 → 存储目录** 或 **设置 → 模型存储与共享目录** 切换至 `/sdcard/Download/OmniPocket/models` 或自定义文件夹（卸载不丢失），并支持**零复制扫描挂载**其他本地 AI 应用（如 IRIDIS / Nightmare / Local Dream）的共享目录（自动配对同目录 `mmproj*.gguf`，移除不删源文件）；同时保留 SAF 零权限导入、本地 RAG、文档摘要，以及原生 `MediaCodec` / `PdfDocument` / MIDI 导出（`.mp4`、`.m4a`、`.abc`、`.mid`、Markdown、PDF）。
 - **合规 16KB 原生架构、R8 轻量瘦身与 Android 16 实时胶囊**：全部推理引擎封装为 16KB ELF 页对齐原生 JNI 动态库，无任何命令行子进程调用，隔离运行于私有 `:engine` 进程，经 R8 裁剪后包体仅约 41 MB，支持 APK v1 + v2 + v3 完整签名与后台保活通知（Android 16+ 自动升级为 Live Updates 实时进度胶囊）。
