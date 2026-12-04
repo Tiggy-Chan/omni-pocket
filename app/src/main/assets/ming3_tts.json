@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modelId": "ming3-tts-0.5b-q8_0-v1",
+  "files": [
+    {
+      "path": "ming-3.0-tts-0.5b-q8_0.gguf",
+      "size": 1742280896,
+      "sha256": "fcf2aa25e8e9cf2065a936e506581735c64d6255fb7869f09fbb61a2dde09aa1",
+      "url": "https://huggingface.co/audio-cpp/Ming-3.0-TTS-0.5B-GGUF/resolve/2eb8d37c7f10672e69c8aa33091baa04c461b66c/ming-3.0-tts-0.5b-q8_0.gguf"
+    }
+  ]
+}

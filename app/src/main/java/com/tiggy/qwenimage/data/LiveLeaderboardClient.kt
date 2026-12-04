@@ -29,6 +29,11 @@ enum class LiveMusicTrack(val pathSuffix: String) {
     Instrumental("/music/leaderboard/instrumental")
 }
 
+enum class LiveSpeechTrack(val pathSuffix: String) {
+    ProviderVoice("/text-to-speech/leaderboard/provider-voice"),
+    ControlledVoice("/text-to-speech/leaderboard/controlled-voice")
+}
+
 data class LiveLeaderboardEntry(
     val rank: Int,
     val name: String,
@@ -132,14 +137,15 @@ data class LiveLeaderboardSnapshot(
 object LiveLeaderboardClient {
     private const val AA_BASE = "https://artificialanalysis.ai"
     private const val CACHE_TTL_MS = 6L * 60L * 60L * 1000L
-    private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+    private const val MAX_RESPONSE_BYTES = 6 * 1024 * 1024
     private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/131.0"
 
     fun boardId(
         source: LiveBoardSource,
         modality: BenchmarkModality,
         chatTier: LiveChatTier = LiveChatTier.Tiny,
-        musicTrack: LiveMusicTrack = LiveMusicTrack.Vocals
+        musicTrack: LiveMusicTrack = LiveMusicTrack.Vocals,
+        speechTrack: LiveSpeechTrack = LiveSpeechTrack.ControlledVoice
     ): String = when (source) {
         LiveBoardSource.ArtificialAnalysis -> when (modality) {
             BenchmarkModality.Chat -> "aa_chat_${chatTier.name.lowercase(Locale.ROOT)}"
@@ -147,6 +153,7 @@ object LiveLeaderboardClient {
             BenchmarkModality.Image -> "aa_image_t2i"
             BenchmarkModality.Video -> "aa_video_t2v"
             BenchmarkModality.Music -> "aa_music_${musicTrack.name.lowercase(Locale.ROOT)}"
+            BenchmarkModality.Speech -> "aa_speech_${speechTrack.name.lowercase(Locale.ROOT)}"
         }
         LiveBoardSource.JevDecisionIndex -> "jev_decision_v04"
         LiveBoardSource.HfOpenLlm -> "hf_open_llm_10b"
@@ -156,7 +163,8 @@ object LiveLeaderboardClient {
         source: LiveBoardSource,
         modality: BenchmarkModality,
         chatTier: LiveChatTier = LiveChatTier.Tiny,
-        musicTrack: LiveMusicTrack = LiveMusicTrack.Vocals
+        musicTrack: LiveMusicTrack = LiveMusicTrack.Vocals,
+        speechTrack: LiveSpeechTrack = LiveSpeechTrack.ControlledVoice
     ): String = when (source) {
         LiveBoardSource.ArtificialAnalysis -> when (modality) {
             BenchmarkModality.Chat -> "$AA_BASE${chatTier.pathSuffix}"
@@ -164,6 +172,7 @@ object LiveLeaderboardClient {
             BenchmarkModality.Image -> "$AA_BASE/image/leaderboard/text-to-image"
             BenchmarkModality.Video -> "$AA_BASE/video/leaderboard/text-to-video"
             BenchmarkModality.Music -> "$AA_BASE${musicTrack.pathSuffix}"
+            BenchmarkModality.Speech -> "$AA_BASE${speechTrack.pathSuffix}"
         }
         LiveBoardSource.JevDecisionIndex -> "https://huggingface.co/spaces/multimodalart/jev-decision-index"
         LiveBoardSource.HfOpenLlm -> "https://huggingface.co/spaces/open-llm-leaderboard/open_llm_leaderboard"
@@ -184,16 +193,17 @@ object LiveLeaderboardClient {
         hubSettings: HubSettings,
         chatTier: LiveChatTier = LiveChatTier.Tiny,
         musicTrack: LiveMusicTrack = LiveMusicTrack.Vocals,
+        speechTrack: LiveSpeechTrack = LiveSpeechTrack.ControlledVoice,
         forceRefresh: Boolean = false
     ): Result<LiveLeaderboardSnapshot> = withContext(Dispatchers.IO) {
-        val id = boardId(source, modality, chatTier, musicTrack)
+        val id = boardId(source, modality, chatTier, musicTrack, speechTrack)
         val cached = readCached(context, id)
         val now = System.currentTimeMillis()
         if (!forceRefresh && cached != null && now - cached.fetchedAtMs in 0..CACHE_TTL_MS) {
             return@withContext Result.success(cached.copy(fromCache = true, stale = false))
         }
         val fetched = runCatching {
-            val pageUrl = sourcePageUrl(source, modality, chatTier, musicTrack)
+            val pageUrl = sourcePageUrl(source, modality, chatTier, musicTrack, speechTrack)
             val entries = when (source) {
                 LiveBoardSource.ArtificialAnalysis -> when (modality) {
                     BenchmarkModality.Chat -> parseAaOpenSourceModels(httpGet(pageUrl), chatTier)
@@ -201,6 +211,7 @@ object LiveLeaderboardClient {
                     BenchmarkModality.Image -> parseAaArenaLeaderboard(httpGet(pageUrl), BenchmarkModality.Image)
                     BenchmarkModality.Video -> parseAaArenaLeaderboard(httpGet(pageUrl), BenchmarkModality.Video)
                     BenchmarkModality.Music -> parseAaArenaLeaderboard(httpGet(pageUrl), BenchmarkModality.Music)
+                    BenchmarkModality.Speech -> parseAaArenaLeaderboard(httpGet(pageUrl), BenchmarkModality.Speech)
                 }
                 LiveBoardSource.JevDecisionIndex -> {
                     val base = hubSettings.effectiveBaseUrl
@@ -610,6 +621,7 @@ object LiveLeaderboardClient {
             val rank: Int,
             val elo: Double,
             val appearances: Int,
+            val openWeightsFlag: Boolean,
             val openWeightsUrl: String?,
             val modelUrl: String?
         )
@@ -643,6 +655,7 @@ object LiveLeaderboardClient {
             if (!seen.add(id)) continue
             val creator = parsed.optJSONObject("creator")?.optString("name").orEmpty()
             val ow = if (parsed.isNull("openWeightsUrl")) null else parsed.optString("openWeightsUrl").takeIf { it.isNotBlank() }
+            val owFlag = parsed.optBoolean("openWeights", false) || parsed.optBoolean("isOpenWeights", false)
             val url = if (parsed.isNull("url")) null else parsed.optString("url").takeIf { it.isNotBlank() }
             rows += RawArena(
                 id = id,
@@ -651,6 +664,7 @@ object LiveLeaderboardClient {
                 rank = rank,
                 elo = elo,
                 appearances = parsed.optInt("appearances", 0),
+                openWeightsFlag = owFlag,
                 openWeightsUrl = ow,
                 modelUrl = url
             )
@@ -661,11 +675,12 @@ object LiveLeaderboardClient {
             BenchmarkModality.Image -> HubSearchCategory.SdImage
             BenchmarkModality.Video -> HubSearchCategory.VideoWan
             BenchmarkModality.Music -> HubSearchCategory.MusicAudio
+            BenchmarkModality.Speech -> HubSearchCategory.SpeechTts
             else -> HubSearchCategory.GgufChat
         }
 
         return sorted.mapIndexed { idx, row ->
-            val isOpen = row.openWeightsUrl != null
+            val isOpen = row.openWeightsFlag || row.openWeightsUrl != null
             val matched = if (isOpen) {
                 ModelBenchmarkCatalog.matchRepoOrName(row.name)
                     ?: row.openWeightsUrl?.let(ModelBenchmarkCatalog::matchRepoOrName)

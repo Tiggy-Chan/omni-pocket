@@ -12,6 +12,7 @@ enum class HubSearchCategory(val label: String, val hint: String) {
     SdImage("图像", "搜索 SD / SDXL / Z-Image / FLUX.2 Klein 权重"),
     VideoWan("视频", "搜索 Wan2.2 / Wan2.1 GGUF 视频模型"),
     MusicAudio("音乐", "搜索 ACE-Step / YuE2 / HeartMuLa / Stable Audio GGUF"),
+    SpeechTts("语音", "搜索 Ming-3.0-TTS / Breeze / Qwen3-TTS / VoxCPM2 / MOSS-TTS GGUF"),
     Embedding("向量嵌入", "搜索知识库嵌入模型，如 bge-small-zh、Qwen3-Embedding")
 }
 
@@ -39,6 +40,7 @@ enum class HubCompanionNote {
     MiniMaxH3PiShared,
     Yue2Sidecars,
     SelfContainedAudioGguf,
+    PhononDefaultVoice,
     DecisionBlockBidir,
     DecisionCausal
 }
@@ -275,6 +277,14 @@ object HuggingFaceHubClient {
                         add("search=${HubUrlRewriter.encodeSegment(effective)}")
                     }
                 }
+                HubSearchCategory.SpeechTts -> {
+                    if (trimmed.isEmpty()) {
+                        add("author=audio-cpp")
+                    } else {
+                        val effective = if (trimmed.contains("gguf", ignoreCase = true)) trimmed else "$trimmed gguf"
+                        add("search=${HubUrlRewriter.encodeSegment(effective)}")
+                    }
+                }
                 HubSearchCategory.Embedding -> {
                     add("filter=gguf")
                     val effective = if (trimmed.isEmpty()) "embedding" else trimmed
@@ -359,6 +369,7 @@ object HuggingFaceHubClient {
             HubSearchCategory.SdImage -> extractSdImageOptions(repo, revision, files)
             HubSearchCategory.VideoWan -> extractWanVideoOptions(repo, revision, files)
             HubSearchCategory.MusicAudio -> extractMusicAudioOptions(repo, revision, files)
+            HubSearchCategory.SpeechTts -> extractSpeechTtsOptions(repo, revision, files)
             HubSearchCategory.Embedding -> extractEmbeddingOptions(repo, revision, files)
         }
     }
@@ -952,6 +963,133 @@ object HuggingFaceHubClient {
         return results.sortedWith(compareBy<HfRepoOption> { quantPriority(it.quantTag) }.thenBy { it.totalBytes })
     }
 
+    private fun extractSpeechTtsOptions(
+        repo: String,
+        revision: String,
+        files: List<HfDownloadFile>
+    ): List<HfRepoOption> {
+        val byPath = files.associateBy { it.path }
+        val results = mutableListOf<HfRepoOption>()
+
+        files.filter { file ->
+            val lower = file.path.lowercase(Locale.ROOT)
+            lower.endsWith(".gguf") &&
+                !lower.contains("mmproj") &&
+                !lower.contains("imatrix") &&
+                !lower.contains("vocalrender") &&
+                file.size >= 50_000_000L
+        }.forEach { file ->
+            val lower = file.path.lowercase(Locale.ROOT)
+            val fileName = file.path.substringAfterLast('/')
+            val family = SpeechFamily.detectFromName("$repo/${file.path}") ?: return@forEach
+            val quant = extractQuantTag(fileName)
+            val isSplit = SPLIT_GGUF_REGEX.containsMatchIn(fileName)
+            val dirPrefix = file.path.substringBeforeLast('/', "")
+            val siblingVoice = if (family == SpeechFamily.GradiumPhonon) {
+                val expected = if (dirPrefix.isEmpty()) "default-voice.safetensors" else "$dirPrefix/default-voice.safetensors"
+                byPath[expected]
+            } else null
+            val bundle = if (siblingVoice != null) listOf(file, siblingVoice) else listOf(file)
+
+            val (label, meta) = when (family) {
+                SpeechFamily.Ming3Tts -> {
+                    "Ming-3.0-tts 0.5B · ${quant ?: "GGUF"}" to mapOf("family" to family.wire)
+                }
+                SpeechFamily.BreezeTts -> {
+                    "Breeze TTS 2 · ${quant ?: "GGUF"}" to mapOf("family" to family.wire)
+                }
+                SpeechFamily.MossTtsNano -> {
+                    "MOSS-TTS-Nano 100M · ${quant ?: "GGUF"}" to mapOf("family" to family.wire)
+                }
+                SpeechFamily.MossTtsLocal -> {
+                    "MOSS-TTS-Local v1.5 · ${quant ?: "GGUF"}" to mapOf("family" to family.wire)
+                }
+                SpeechFamily.VoxCpm2 -> {
+                    "VoxCPM2 · ${quant ?: "GGUF"}" to mapOf("family" to family.wire)
+                }
+                SpeechFamily.Qwen3Tts -> {
+                    val sizeTag = if (lower.contains("0.6b") || lower.contains("0_6b")) "0.6B" else "1.7B"
+                    val (variantLabel, variantWire) = when {
+                        lower.contains("customvoice") || lower.contains("custom_voice") -> "CustomVoice" to "customvoice"
+                        lower.contains("voicedesign") || lower.contains("voice_design") -> "VoiceDesign" to "voicedesign"
+                        else -> "Base" to "base"
+                    }
+                    "Qwen3-TTS $sizeTag $variantLabel · ${quant ?: "GGUF"}" to mapOf(
+                        "family" to family.wire,
+                        "qwenVariant" to variantWire
+                    )
+                }
+                SpeechFamily.GradiumPhonon -> {
+                    "Phonon 31M (EN) · ${quant ?: "GGUF"}" to mapOf("family" to family.wire)
+                }
+                SpeechFamily.PocketTts -> {
+                    val lang = when {
+                        lower.contains("french") -> "FR"
+                        lower.contains("german") -> "DE"
+                        lower.contains("spanish") -> "ES"
+                        lower.contains("italian") -> "IT"
+                        lower.contains("portuguese") -> "PT"
+                        else -> "EN"
+                    }
+                    "PocketTTS ($lang) · ${quant ?: "GGUF"}" to mapOf(
+                        "family" to family.wire,
+                        "defaultLang" to lang.lowercase(Locale.ROOT)
+                    )
+                }
+            }
+
+            results += HfRepoOption(
+                id = sanitizeModelId("speech", repo, file.path),
+                label = label,
+                repo = repo,
+                revision = revision,
+                type = HubModelType.SpeechTts,
+                format = HfFileFormat.Gguf,
+                entryFile = file.path,
+                files = bundle,
+                totalBytes = bundle.sumOf { it.size },
+                quantTag = quant,
+                splitWarning = if (isSplit) "分片 GGUF 文件暂不支持单文件直接加载" else null,
+                companionSummary = if (siblingVoice != null) {
+                    "含默认预置音色 ${siblingVoice.path.substringAfterLast('/')}"
+                } else {
+                    "单文件自包含 GGUF（已内嵌声码器、说话人编码与词表）"
+                },
+                metadata = meta,
+                splitWarningKey = if (isSplit) HubSplitWarning.SplitGguf else null,
+                companionNoteKey = if (siblingVoice != null) HubCompanionNote.PhononDefaultVoice else HubCompanionNote.SelfContainedAudioGguf
+            )
+        }
+
+        fun ttsFamilyRank(familyWire: String?): Int = when (familyWire) {
+            SpeechFamily.Ming3Tts.wire -> 0
+            SpeechFamily.MossTtsNano.wire -> 1
+            SpeechFamily.BreezeTts.wire -> 2
+            SpeechFamily.VoxCpm2.wire -> 3
+            SpeechFamily.Qwen3Tts.wire -> 4
+            SpeechFamily.GradiumPhonon.wire -> 5
+            SpeechFamily.PocketTts.wire -> 6
+            SpeechFamily.MossTtsLocal.wire -> 7
+            else -> 8
+        }
+
+        fun ttsQuantRank(tag: String?): Int = when (tag?.removePrefix("UD-")) {
+            "Q8_0" -> 0
+            "Q4_0" -> 1
+            "Q4_K", "Q4_K_M" -> 2
+            "F16", "FP16" -> 3
+            "BF16" -> 4
+            else -> 5
+        }
+
+        return results.sortedWith(
+            compareBy<HfRepoOption> { it.splitWarning != null }
+                .thenBy { ttsFamilyRank(it.metadata["family"]) }
+                .thenBy { ttsQuantRank(it.quantTag) }
+                .thenBy { it.totalBytes }
+        )
+    }
+
     fun quickSearchKeywords(category: HubSearchCategory): List<String> = when (category) {
         HubSearchCategory.GgufChat -> listOf("Inkling-2", "Qwen3.5", "MiniCPM5", "Gemma 4", "Qwen3", "DeepSeek-R1", "Llama-3.2")
         HubSearchCategory.MnnChat -> listOf("Qwen3.5", "MiniCPM5", "Qwen3", "DeepSeek", "Qwen2.5", "Gemma")
@@ -959,6 +1097,7 @@ object HuggingFaceHubClient {
         HubSearchCategory.SdImage -> listOf("FLUX.3", "ERNIE-Image", "Z-Image", "FLUX.2-klein", "SDXL-Turbo")
         HubSearchCategory.VideoWan -> listOf("MiniMax-H3", "Wan2.2", "Wan2.1")
         HubSearchCategory.MusicAudio -> listOf("ACE-Step", "Yue2", "HeartMuLa", "Stable-Audio")
+        HubSearchCategory.SpeechTts -> listOf("Ming-3.0-TTS", "Breeze-TTS", "MOSS-TTS-Nano", "VoxCPM2", "Qwen3-TTS", "Phonon")
         HubSearchCategory.Embedding -> listOf("Qwen3-Embedding", "bge-small-zh", "bge-m3", "nomic-embed")
     }
 
@@ -1019,6 +1158,11 @@ object HuggingFaceHubClient {
         HubSearchCategory.MusicAudio -> listOf(
             HfRepoSummary("audio-cpp/audio.cpp-gguf", "audio-cpp", "audio.cpp-gguf", 0, 0, "text-to-audio", listOf("ace-step", "heartmula", "stable-audio", "gguf"), false, "含 ACE-Step 1.5 Turbo、HeartMuLa 3B、Stable Audio 3 Small/Medium 单文件 GGUF", "curated_audiocpp"),
             HfRepoSummary("audio-cpp/Yue2-3B-GGUF", "audio-cpp", "Yue2-3B-GGUF", 0, 0, "text-to-audio", listOf("yue2", "gguf"), false, "YuE2-3B 多精度版本（含 2.3 GB 轻量版与 Q8_0 高质量版）", "curated_yue2")
+        )
+        HubSearchCategory.SpeechTts -> listOf(
+            HfRepoSummary("audio-cpp/Ming-3.0-TTS-0.5B-GGUF", "audio-cpp", "Ming-3.0-TTS-0.5B-GGUF", 0, 0, "text-to-speech", listOf("ming3-tts", "gguf", "mit"), false, "蚂蚁 Ming-3.0-tts 0.5B（AA 开源克隆 #1 · 发音鲁棒性全榜 #1 · MIT · 44.1 kHz，Q8_0 1.62 GB）", "curated_ming3_tts"),
+            HfRepoSummary("audio-cpp/audio.cpp-gguf", "audio-cpp", "audio.cpp-gguf", 0, 0, "text-to-speech", listOf("breeze-tts", "moss-tts-nano", "voxcpm2", "qwen3-tts", "gguf"), false, "含 Breeze TTS 2（AA 开源 #2）、MOSS-TTS-Nano 100M（184 MB 极速中英克隆）、VoxCPM2 与 Qwen3-TTS 12Hz", "curated_audiocpp_tts"),
+            HfRepoSummary("gradium/phonon-31m-en-audiocpp", "gradium", "phonon-31m-en-audiocpp", 0, 0, "text-to-speech", listOf("phonon", "gguf", "apache-2.0"), false, "Gradium Phonon 31M 英文极速语音（AA 开源 #4 · Apache-2.0 · 仅 81 MB）", "curated_phonon_31m")
         )
         HubSearchCategory.Embedding -> listOf(
             HfRepoSummary("CompendiumLabs/bge-small-zh-v1.5-gguf", "CompendiumLabs", "bge-small-zh-v1.5-gguf", 0, 0, "feature-extraction", listOf("gguf", "bge", "zh"), false, "轻量中文/双语知识库嵌入模型（Q8_0 仅 26 MB，毫秒级向量化）", "curated_bge_small_zh"),

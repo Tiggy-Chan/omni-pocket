@@ -10,7 +10,8 @@ enum class AppDomain(val title: String, val subtitle: String) {
     Decision("决策", "Elephant-1 本机"),
     ImageStudio("图像", "Qwen / MOSS 本机"),
     MusicStudio("音乐", "YuE2 本机"),
-    VideoStudio("视频", "Wan2.2 本机")
+    VideoStudio("视频", "Wan2.2 本机"),
+    VoiceStudio("语音", "Ming-3.0 本机")
 }
 
 enum class MusicStudioTab(val label: String) {

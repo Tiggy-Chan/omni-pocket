@@ -63,7 +63,8 @@ enum class BenchmarkModality(val label: String) {
     Decision("决策"),
     Image("图像"),
     Music("音乐"),
-    Video("视频")
+    Video("视频"),
+    Speech("语音")
 }
 
 /**
@@ -149,7 +150,8 @@ object ModelBenchmarkCatalog {
         "unsloth", "bartowski", "ggml-org", "city96", "quantstack", "leejet",
         "stabilityai", "black-forest-labs", "comfy-org", "tongyi-mai",
         "audio-cpp", "heartmula", "openmoss-team", "baselabs", "hum-ma", "lightx2v",
-        "mradermacher", "omnijev", "fastino", "waseigo", "lakonik"
+        "mradermacher", "omnijev", "fastino", "waseigo", "lakonik",
+        "inclusionai", "gradium", "breezeblue", "openbmb"
     )
 
     val entries: List<ModelBenchmarkEntry> = listOf(
@@ -717,6 +719,104 @@ object ModelBenchmarkCatalog {
             recommendedRepo = "samuelchristlie/Wan2.1-T2V-1.3B-GGUF",
             searchCategory = HubSearchCategory.VideoWan,
             aliases = listOf("wan2.1-t2v-1.3b", "wan2.1_t2v_1.3b", "wan21-1.3b")
+        ),
+
+        // --- Speech / TTS ---
+        ModelBenchmarkEntry(
+            id = "ming-3.0-tts-0.5b",
+            familyName = "Ming-3.0-tts 0.5B",
+            modality = BenchmarkModality.Speech,
+            paramScale = "0.5B Dense + AudioVAE",
+            evidenceTier = EvidenceTier.PublicLeaderboard,
+            source = "Artificial Analysis Speech Arena (MIT)",
+            primaryScoreLabel = "Controlled #1 Open (1075 ELO) · PR #1",
+            secondaryScoreLabel = "Provider 1180 ELO · 44.1 kHz · 7 Langs + Dialects",
+            strengths = "手机端全能首选：单文件 1.62 GB 覆盖直接朗读、零样本克隆、文本捏声音、14 副语言标签、情绪与粤语/川渝话，MIT 开源协议",
+            recommendedQuant = "Q8_0 (~1.62 GB) / BF16 (~2.79 GB)",
+            minRamGb = 6,
+            recommendedRepo = "audio-cpp/Ming-3.0-TTS-0.5B-GGUF",
+            searchCategory = HubSearchCategory.SpeechTts,
+            aliases = listOf("ming-3.0-tts", "ming 3.0 tts", "ming3-tts", "ming3_tts", "ming-3.0")
+        ),
+        ModelBenchmarkEntry(
+            id = "breeze-tts-2",
+            familyName = "Breeze TTS 2",
+            modality = BenchmarkModality.Speech,
+            paramScale = "Bilingual AR + Mimi",
+            evidenceTier = EvidenceTier.PublicLeaderboard,
+            source = "Artificial Analysis Speech Arena",
+            primaryScoreLabel = "Provider #2 Open (1230 ELO)",
+            secondaryScoreLabel = "Controlled 1019 ELO · ZH / EN",
+            strengths = "中英双语自然度与指令捏声音表现处于开源第一梯队，支持零样本克隆（非商用研究许可）",
+            recommendedQuant = "Q4_0 (~3.53 GB) / Q8_0 (~4.73 GB)",
+            minRamGb = 8,
+            recommendedRepo = "audio-cpp/audio.cpp-gguf",
+            searchCategory = HubSearchCategory.SpeechTts,
+            aliases = listOf("breeze tts 2", "breeze-tts-2", "breezetts 2", "breeze_tts")
+        ),
+        ModelBenchmarkEntry(
+            id = "gradium-phonon-31m",
+            familyName = "Phonon 31M (EN)",
+            modality = BenchmarkModality.Speech,
+            paramScale = "31M Flow LM + Mimi",
+            evidenceTier = EvidenceTier.PublicLeaderboard,
+            source = "Artificial Analysis Speech Arena (Apache-2.0)",
+            primaryScoreLabel = "Provider #4 Open (1108 ELO)",
+            secondaryScoreLabel = "Only 81 MB Q8_0 · Ultra-Fast EN",
+            strengths = "仅 31M 参数与 81 MB 体积即跑出超越多款 4B 模型的英文听感，手机端几乎零延迟",
+            recommendedQuant = "Q8_0 (~81 MB)",
+            minRamGb = 4,
+            recommendedRepo = "gradium/phonon-31m-en-audiocpp",
+            searchCategory = HubSearchCategory.SpeechTts,
+            aliases = listOf("phonon 31m", "phonon-31m", "gradium phonon", "gradium_phonon")
+        ),
+        ModelBenchmarkEntry(
+            id = "moss-tts-nano-100m",
+            familyName = "MOSS-TTS-Nano 100M",
+            modality = BenchmarkModality.Speech,
+            paramScale = "100M Codec LM",
+            evidenceTier = EvidenceTier.OfficialReport,
+            source = "OpenMOSS (Apache-2.0)",
+            primaryScoreLabel = "184 MB · 20 Langs + Clone",
+            secondaryScoreLabel = "Zero external deps · Fast CPU",
+            strengths = "不到 200 MB 即支持中英日韩等 20 语种与零样本克隆，6–8 GB 低内存手机极速首选",
+            recommendedQuant = "Q8_0 (~184 MB)",
+            minRamGb = 4,
+            recommendedRepo = "audio-cpp/audio.cpp-gguf",
+            searchCategory = HubSearchCategory.SpeechTts,
+            aliases = listOf("moss-tts-nano", "moss_tts_nano", "moss tts nano")
+        ),
+        ModelBenchmarkEntry(
+            id = "voxcpm2",
+            familyName = "VoxCPM2",
+            modality = BenchmarkModality.Speech,
+            paramScale = "MiniCPM4 + LocDiT + AudioVAE",
+            evidenceTier = EvidenceTier.OfficialReport,
+            source = "OpenBMB VoxCPM2 (Apache-2.0)",
+            primaryScoreLabel = "48 kHz · 30 Langs + Dialects",
+            secondaryScoreLabel = "Voice Design & Ultimate Clone",
+            strengths = "开源中文韵律与声音设计表现极佳，支持 30 语种与方言，单文件 GGUF 零依赖",
+            recommendedQuant = "Q8_0 (~2.75 GB)",
+            minRamGb = 8,
+            recommendedRepo = "audio-cpp/audio.cpp-gguf",
+            searchCategory = HubSearchCategory.SpeechTts,
+            aliases = listOf("voxcpm2", "voxcpm 2", "voxcpm-2")
+        ),
+        ModelBenchmarkEntry(
+            id = "qwen3-tts-12hz",
+            familyName = "Qwen3-TTS 12Hz (0.6B / 1.7B)",
+            modality = BenchmarkModality.Speech,
+            paramScale = "0.6B / 1.7B + 12Hz Codec",
+            evidenceTier = EvidenceTier.OfficialReport,
+            source = "Alibaba Qwen3-TTS (Apache-2.0)",
+            primaryScoreLabel = "10 Langs · 3s Clone & Design",
+            secondaryScoreLabel = "Apache-2.0 · Base / CustomVoice / Design",
+            strengths = "通义开源 10 语种语音合成，提供 0.6B/1.7B 克隆、预设音色与声音设计变体",
+            recommendedQuant = "0.6B Q8_0 (~1.85 GB) / 1.7B Q8_0 (~2.51 GB)",
+            minRamGb = 6,
+            recommendedRepo = "audio-cpp/audio.cpp-gguf",
+            searchCategory = HubSearchCategory.SpeechTts,
+            aliases = listOf("qwen3-tts", "qwen3 tts", "qwen3_tts")
         )
     )
 
@@ -791,18 +891,22 @@ object ModelBenchmarkCatalog {
         totalRamGb < 10.0 -> listOf(
             StarterModelPick(BenchmarkModality.Chat, "Qwen3.5 0.8B", "0.5 GB", builtInFilter = BenchmarkModality.Chat),
             StarterModelPick(BenchmarkModality.Chat, "MiniCPM5 1B", "0.7 GB", repo = "openbmb/MiniCPM5-1B-GGUF", category = HubSearchCategory.GgufChat),
+            StarterModelPick(BenchmarkModality.Speech, "Ming-3.0-tts", "1.6 GB", builtInFilter = BenchmarkModality.Speech),
+            StarterModelPick(BenchmarkModality.Speech, "MOSS-TTS-Nano", "0.2 GB", repo = "audio-cpp/audio.cpp-gguf", category = HubSearchCategory.SpeechTts),
             StarterModelPick(BenchmarkModality.Decision, "OneJev 1.6 0.8B", "0.6 GB", repo = "OmniJev/OneJev-1.6-0.8B-GGUF", category = HubSearchCategory.DecisionGguf),
             StarterModelPick(BenchmarkModality.Image, "SD-Turbo", "2.5 GB", repo = "stabilityai/sd-turbo", category = HubSearchCategory.SdImage)
         )
         totalRamGb < 15.5 -> listOf(
             StarterModelPick(BenchmarkModality.Chat, "Qwen3.5 4B", "2.8 GB", repo = "unsloth/Qwen3.5-4B-GGUF", category = HubSearchCategory.GgufChat),
             StarterModelPick(BenchmarkModality.Chat, "Gemma 4 E2B", "2.2 GB", repo = "unsloth/gemma-4-E2B-it-GGUF", category = HubSearchCategory.GgufChat),
+            StarterModelPick(BenchmarkModality.Speech, "Ming-3.0-tts", "1.6 GB", builtInFilter = BenchmarkModality.Speech),
             StarterModelPick(BenchmarkModality.Image, "Z-Image-Turbo", "3.5 GB", repo = "jayn7/Z-Image-Turbo-GGUF", category = HubSearchCategory.SdImage),
             StarterModelPick(BenchmarkModality.Music, "YuE2-3B", "2.9 GB", builtInFilter = BenchmarkModality.Music),
             StarterModelPick(BenchmarkModality.Video, "Wan2.1 1.3B", "2.5 GB", repo = "samuelchristlie/Wan2.1-T2V-1.3B-GGUF", category = HubSearchCategory.VideoWan)
         )
         else -> listOf(
             StarterModelPick(BenchmarkModality.Chat, "Qwen3.5 9B", "5.7 GB", repo = "unsloth/Qwen3.5-9B-GGUF", category = HubSearchCategory.GgufChat),
+            StarterModelPick(BenchmarkModality.Speech, "Ming-3.0-tts", "1.6 GB", builtInFilter = BenchmarkModality.Speech),
             StarterModelPick(BenchmarkModality.Decision, "Elephant-1 9B", "5.6 GB", builtInFilter = BenchmarkModality.Decision),
             StarterModelPick(BenchmarkModality.Image, "Z-Image-Turbo", "3.5 GB", repo = "jayn7/Z-Image-Turbo-GGUF", category = HubSearchCategory.SdImage),
             StarterModelPick(BenchmarkModality.Music, "YuE2-3B", "2.9 GB", builtInFilter = BenchmarkModality.Music),

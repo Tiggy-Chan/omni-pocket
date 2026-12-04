@@ -301,6 +301,30 @@ object GgufHeaderParser {
             )
         }
 
+        // 5.2 Speech / TTS GGUF (audio.cpp native families)
+        val speechFamily = SpeechFamily.detectFromName(lower)
+        if (ext == "gguf" && speechFamily != null) {
+            val meta = buildMap {
+                put("family", speechFamily.wire)
+                if (speechFamily == SpeechFamily.Qwen3Tts) {
+                    val qwenVariant = when {
+                        lower.contains("customvoice") || lower.contains("custom_voice") -> "customvoice"
+                        lower.contains("voicedesign") || lower.contains("voice_design") -> "voicedesign"
+                        else -> "base"
+                    }
+                    put("qwenVariant", qwenVariant)
+                }
+            }
+            return LocalModelClassification(
+                suggestedType = HubModelType.SpeechTts,
+                confidence = LocalImportConfidence.High,
+                displayName = formatLocalDisplayName(baseTitle, quant),
+                quantTag = quant,
+                archHint = speechFamily.wire,
+                metadata = meta
+            )
+        }
+
         // 5.5 Embedding GGUF models (BERT / BGE / Nomic-BERT / Qwen3-Embedding / E5 / GTE / MiniLM)
         val combinedNameForEmb = (lower + " " + (header?.modelName?.lowercase(Locale.ROOT) ?: "")).trim()
         if (arch in EMBEDDING_ARCHS ||

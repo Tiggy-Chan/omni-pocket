@@ -20,6 +20,7 @@ enum class HubModelType(val wire: String, val label: String) {
     SdImage("sd_image", "图像模型"),
     VideoWan("video_wan", "视频模型"),
     MusicAudio("music_audio", "音乐模型"),
+    SpeechTts("speech_tts", "语音模型"),
     Embedding("embedding", "向量嵌入");
 
     companion object {
@@ -402,7 +403,7 @@ class InstalledHubModelsRepository(private val context: Context) {
 
         val displayName = when (option.type) {
             HubModelType.MnnChat -> option.repo.substringAfter('/')
-            HubModelType.MusicAudio -> option.label.take(80)
+            HubModelType.MusicAudio, HubModelType.SpeechTts -> option.label.take(80)
             else -> "${option.repo.substringAfter('/')} · ${option.quantTag ?: option.entryFile.substringAfterLast('/')}"
         }
         val record = InstalledHubModel(
@@ -547,10 +548,18 @@ class InstalledHubModelsRepository(private val context: Context) {
             if (!seenIds.add(id)) continue
 
             val pairMmproj = if (classified.suggestedType == HubModelType.GgufChat) siblingMmproj else null
+            val pairPhononVoice = if (classified.suggestedType == HubModelType.SpeechTts &&
+                classified.metadata["family"] == SpeechFamily.GradiumPhonon.wire
+            ) {
+                namesLower["default-voice.safetensors"]
+            } else null
             val files = buildList {
                 add(InstalledHubFile(file.name, file.length(), sha256 = null))
                 if (pairMmproj != null) {
                     add(InstalledHubFile(pairMmproj.name, pairMmproj.length(), sha256 = null))
+                }
+                if (pairPhononVoice != null) {
+                    add(InstalledHubFile(pairPhononVoice.name, pairPhononVoice.length(), sha256 = null))
                 }
             }
             val meta = buildMap {
