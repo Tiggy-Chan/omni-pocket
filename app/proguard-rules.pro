@@ -46,3 +46,6 @@
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
+
+# ONNX Runtime JNI classes used for offline background removal / matting.
+-keep class ai.onnxruntime.** { *; }

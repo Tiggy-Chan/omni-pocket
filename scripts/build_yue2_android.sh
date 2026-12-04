@@ -1,7 +1,9 @@
 #!/bin/bash
-# Build the unified audio.cpp Music & TTS JNI shared library (libyue2_jni.so, CPU OpenMP + Vulkan GPU) for Android arm64.
-# Includes Music (YuE2, ACE-Step 1.5, HeartMuLa, Stable Audio 3) and zero-dependency TTS
+# Build the unified audio.cpp Music, TTS, ASR & S2S JNI shared library (libyue2_jni.so, CPU OpenMP + Vulkan GPU) for Android arm64.
+# Includes Music (YuE2, ACE-Step 1.5, HeartMuLa, Stable Audio 3), zero-dependency TTS
 # (Ming 3.0 TTS, Breeze TTS 2, MOSS-TTS-Nano/Local, VoxCPM2, Qwen3-TTS, PocketTTS / Gradium Phonon),
+# ASR / Diarization (SenseVoice-Small, Qwen3-ASR, Fun-ASR-Nano, Parakeet-TDT, Nemotron-ASR, MOSS-Transcribe-Diarize),
+# and end-to-end Speech-to-Speech (LFM3-Audio, Ming 3.0 Audio),
 # and stages Khronos Vulkan/SPIRV headers into build/vulkan-deps/ so app/src/main/cpp (llama.cpp)
 # can also enable ggml-vulkan automatically.
 set -euo pipefail
@@ -23,7 +25,7 @@ NDK_REVISION="28.2.13676358"
 ANDROID_PLATFORM="android-28"
 # Portable ARMv8.2+dotprod default so release APKs run across broad arm64 devices without SIGILL.
 CPU_ARCH="${YUE2_CPU_ARCH:-armv8.2-a+dotprod}"
-MUSIC_MODELS="${YUE2_MODELS:-yue2;ace_step;heartmula;stable_audio;ming3_tts;breeze_tts;moss;voxcpm2;qwen3_tts;pocket_tts}"
+MUSIC_MODELS="${YUE2_MODELS:-yue2;ace_step;heartmula;stable_audio;ming3_tts;breeze_tts;moss;voxcpm2;qwen3_tts;pocket_tts;sense_asr;qwen3_asr;fun_asr_nano;parakeet_tdt;nemotron_asr;moss_transcribe_diarize;lfm3_audio;ming3_audio}"
 
 if [[ -z "${ANDROID_NDK:-}" || ! -f "${ANDROID_NDK}/source.properties" ]] || ! grep -q "Pkg.Revision = $NDK_REVISION" "${ANDROID_NDK}/source.properties" 2>/dev/null; then
     if [[ -n "${ANDROID_HOME:-}" && -d "$ANDROID_HOME/ndk/$NDK_REVISION" ]]; then

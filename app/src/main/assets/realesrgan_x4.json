@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modelId": "realesrgan-x4plus-v1",
+  "files": [
+    {
+      "path": "RealESRGAN_x4plus.safetensors",
+      "size": 66857868,
+      "sha256": "12d96825b1fab0b746db27dc9f88e2fef15840a982d3e8feab308116f909a53f",
+      "url": "https://huggingface.co/hlky/RealESRGAN_x4plus/resolve/d26309077818f05b76b5ee81f80e745814f183db/diffusion_pytorch_model.safetensors"
+    }
+  ]
+}

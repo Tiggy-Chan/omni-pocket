@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modelId": "sensevoice-small-q8-v1",
+  "files": [
+    {
+      "path": "sensevoice-small-q8-audiocpp-v1.gguf",
+      "size": 254211200,
+      "sha256": "4dedf169f625437fb336f2959674f399819729a765e184128c0e25a6e16ff0ec",
+      "url": "https://huggingface.co/FunAudioLLM/SenseVoiceSmall-GGUF-audiocpp/resolve/5c3fcfe748a8714216bc135476d5863084fddb72/sensevoice-small-q8-audiocpp-v1.gguf"
+    }
+  ]
+}
