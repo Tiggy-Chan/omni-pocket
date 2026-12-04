@@ -24,6 +24,11 @@ enum class LiveChatTier(val pathSuffix: String) {
     AllOpen("/models/open-source")
 }
 
+enum class LiveImageTrack(val pathSuffix: String) {
+    TextToImage("/image/leaderboard/text-to-image"),
+    ImageEditing("/image/leaderboard/editing")
+}
+
 enum class LiveMusicTrack(val pathSuffix: String) {
     Vocals("/music/leaderboard/vocals"),
     Instrumental("/music/leaderboard/instrumental")
@@ -31,7 +36,8 @@ enum class LiveMusicTrack(val pathSuffix: String) {
 
 enum class LiveSpeechTrack(val pathSuffix: String) {
     ProviderVoice("/text-to-speech/leaderboard/provider-voice"),
-    ControlledVoice("/text-to-speech/leaderboard/controlled-voice")
+    ControlledVoice("/text-to-speech/leaderboard/controlled-voice"),
+    SpeechToSpeech("/speech-to-speech")
 }
 
 data class LiveLeaderboardEntry(
@@ -145,15 +151,17 @@ object LiveLeaderboardClient {
         modality: BenchmarkModality,
         chatTier: LiveChatTier = LiveChatTier.Tiny,
         musicTrack: LiveMusicTrack = LiveMusicTrack.Vocals,
-        speechTrack: LiveSpeechTrack = LiveSpeechTrack.ControlledVoice
+        speechTrack: LiveSpeechTrack = LiveSpeechTrack.ControlledVoice,
+        imageTrack: LiveImageTrack = LiveImageTrack.TextToImage
     ): String = when (source) {
         LiveBoardSource.ArtificialAnalysis -> when (modality) {
             BenchmarkModality.Chat -> "aa_chat_${chatTier.name.lowercase(Locale.ROOT)}"
             BenchmarkModality.Decision -> "aa_decision"
-            BenchmarkModality.Image -> "aa_image_t2i"
+            BenchmarkModality.Image -> "aa_image_${imageTrack.name.lowercase(Locale.ROOT)}"
             BenchmarkModality.Video -> "aa_video_t2v"
             BenchmarkModality.Music -> "aa_music_${musicTrack.name.lowercase(Locale.ROOT)}"
             BenchmarkModality.Speech -> "aa_speech_${speechTrack.name.lowercase(Locale.ROOT)}"
+            BenchmarkModality.Transcribe -> "aa_stt"
         }
         LiveBoardSource.JevDecisionIndex -> "jev_decision_v04"
         LiveBoardSource.HfOpenLlm -> "hf_open_llm_10b"
@@ -164,15 +172,17 @@ object LiveLeaderboardClient {
         modality: BenchmarkModality,
         chatTier: LiveChatTier = LiveChatTier.Tiny,
         musicTrack: LiveMusicTrack = LiveMusicTrack.Vocals,
-        speechTrack: LiveSpeechTrack = LiveSpeechTrack.ControlledVoice
+        speechTrack: LiveSpeechTrack = LiveSpeechTrack.ControlledVoice,
+        imageTrack: LiveImageTrack = LiveImageTrack.TextToImage
     ): String = when (source) {
         LiveBoardSource.ArtificialAnalysis -> when (modality) {
             BenchmarkModality.Chat -> "$AA_BASE${chatTier.pathSuffix}"
             BenchmarkModality.Decision -> "$AA_BASE/evaluations/artificial-analysis-decision-index"
-            BenchmarkModality.Image -> "$AA_BASE/image/leaderboard/text-to-image"
+            BenchmarkModality.Image -> "$AA_BASE${imageTrack.pathSuffix}"
             BenchmarkModality.Video -> "$AA_BASE/video/leaderboard/text-to-video"
             BenchmarkModality.Music -> "$AA_BASE${musicTrack.pathSuffix}"
             BenchmarkModality.Speech -> "$AA_BASE${speechTrack.pathSuffix}"
+            BenchmarkModality.Transcribe -> "$AA_BASE/speech-to-text"
         }
         LiveBoardSource.JevDecisionIndex -> "https://huggingface.co/spaces/multimodalart/jev-decision-index"
         LiveBoardSource.HfOpenLlm -> "https://huggingface.co/spaces/open-llm-leaderboard/open_llm_leaderboard"
@@ -194,16 +204,17 @@ object LiveLeaderboardClient {
         chatTier: LiveChatTier = LiveChatTier.Tiny,
         musicTrack: LiveMusicTrack = LiveMusicTrack.Vocals,
         speechTrack: LiveSpeechTrack = LiveSpeechTrack.ControlledVoice,
+        imageTrack: LiveImageTrack = LiveImageTrack.TextToImage,
         forceRefresh: Boolean = false
     ): Result<LiveLeaderboardSnapshot> = withContext(Dispatchers.IO) {
-        val id = boardId(source, modality, chatTier, musicTrack, speechTrack)
+        val id = boardId(source, modality, chatTier, musicTrack, speechTrack, imageTrack)
         val cached = readCached(context, id)
         val now = System.currentTimeMillis()
         if (!forceRefresh && cached != null && now - cached.fetchedAtMs in 0..CACHE_TTL_MS) {
             return@withContext Result.success(cached.copy(fromCache = true, stale = false))
         }
         val fetched = runCatching {
-            val pageUrl = sourcePageUrl(source, modality, chatTier, musicTrack, speechTrack)
+            val pageUrl = sourcePageUrl(source, modality, chatTier, musicTrack, speechTrack, imageTrack)
             val entries = when (source) {
                 LiveBoardSource.ArtificialAnalysis -> when (modality) {
                     BenchmarkModality.Chat -> parseAaOpenSourceModels(httpGet(pageUrl), chatTier)
@@ -211,7 +222,12 @@ object LiveLeaderboardClient {
                     BenchmarkModality.Image -> parseAaArenaLeaderboard(httpGet(pageUrl), BenchmarkModality.Image)
                     BenchmarkModality.Video -> parseAaArenaLeaderboard(httpGet(pageUrl), BenchmarkModality.Video)
                     BenchmarkModality.Music -> parseAaArenaLeaderboard(httpGet(pageUrl), BenchmarkModality.Music)
-                    BenchmarkModality.Speech -> parseAaArenaLeaderboard(httpGet(pageUrl), BenchmarkModality.Speech)
+                    BenchmarkModality.Speech -> if (speechTrack == LiveSpeechTrack.SpeechToSpeech) {
+                        parseAaS2sLeaderboard(httpGet(pageUrl))
+                    } else {
+                        parseAaArenaLeaderboard(httpGet(pageUrl), BenchmarkModality.Speech)
+                    }
+                    BenchmarkModality.Transcribe -> parseAaSttLeaderboard(httpGet(pageUrl))
                 }
                 LiveBoardSource.JevDecisionIndex -> {
                     val base = hubSettings.effectiveBaseUrl
@@ -706,6 +722,185 @@ object LiveLeaderboardClient {
                 searchCategory = if (isOpen) (matched?.searchCategory ?: defaultCategory) else null,
                 upstreamUrl = row.modelUrl?.let { if (it.startsWith("http")) it else "$AA_BASE$it" }
                     ?: sourcePageUrl(LiveBoardSource.ArtificialAnalysis, modality)
+            )
+        }
+    }
+
+    /** Parses Artificial Analysis Speech-to-Text (ASR) leaderboard (`/speech-to-text`). */
+    internal fun parseAaSttLeaderboard(html: String): List<LiveLeaderboardEntry> {
+        val rsc = extractNextRscText(html).ifBlank { html }
+        val needle = "\"aaWerIndex\":"
+        val seen = HashSet<String>()
+
+        data class RawStt(
+            val id: String,
+            val name: String,
+            val creator: String,
+            val wer: Double,
+            val speedFactor: Double?,
+            val openWeights: Boolean,
+            val hostsUrl: String?
+        )
+
+        val rows = mutableListOf<RawStt>()
+        var pos = 0
+        while (true) {
+            val hit = rsc.indexOf(needle, pos)
+            if (hit < 0) break
+            // Walk backwards to the object enclosing `"aaWerIndex"` that contains `"model":{...}`.
+            var brace = hit
+            var depth = 0
+            var objStart = -1
+            while (brace >= 0 && hit - brace < 16_000) {
+                val c = rsc[brace]
+                if (c == '}') depth++
+                else if (c == '{') {
+                    if (depth == 0) {
+                        objStart = brace
+                        break
+                    }
+                    depth--
+                }
+                brace--
+            }
+            if (objStart >= 0) {
+                val objText = extractBalancedJsonObject(rsc, objStart)
+                if (objText != null) {
+                    runCatching {
+                        val obj = JSONObject(objText)
+                        val wer = obj.optDouble("aaWerIndex", Double.NaN)
+                        val modelObj = obj.optJSONObject("model")
+                        val name = modelObj?.optString("name")?.takeIf { it.isNotBlank() }
+                            ?: obj.optString("name")
+                        val id = modelObj?.optString("id")?.takeIf { it.isNotBlank() } ?: name
+                        if (name.isNotBlank() && wer.isFinite() && wer > 0.0 && wer < 1.0 && seen.add(id)) {
+                            val creator = modelObj?.optJSONObject("creator")?.optString("name")
+                                ?.takeIf { it.isNotBlank() }
+                                ?: obj.optJSONObject("host")?.optString("name").orEmpty()
+                            val speed = obj.optJSONObject("performance")
+                                ?.optDouble("medianSpeedFactor", Double.NaN)
+                                ?.takeIf { it.isFinite() && it > 0.0 }
+                            val owVal = modelObj?.opt("openWeights")
+                            val ow = when (owVal) {
+                                is Boolean -> owVal
+                                is String -> owVal.isNotBlank() && !owVal.equals("false", true) && !owVal.equals("null", true)
+                                else -> false
+                            } || name.contains("Whisper", true) || name.contains("Qwen", true) ||
+                                name.contains("Parakeet", true) || name.contains("Canary", true) ||
+                                name.contains("Voxtral", true) || name.contains("SenseVoice", true)
+                            rows += RawStt(
+                                id = id,
+                                name = name,
+                                creator = creator,
+                                wer = wer,
+                                speedFactor = speed,
+                                openWeights = ow,
+                                hostsUrl = obj.optString("hostsUrl").takeIf { it.isNotBlank() }
+                            )
+                        }
+                    }
+                    pos = objStart + objText.length
+                    continue
+                }
+            }
+            pos = hit + needle.length
+        }
+
+        return rows.sortedBy { it.wer }.take(50).mapIndexed { idx, row ->
+            val matched = if (row.openWeights) ModelBenchmarkCatalog.matchRepoOrName(row.name) else null
+            val paramsB = parseParamsFromName(row.name)
+            val secondary = buildList {
+                row.speedFactor?.let { add(String.format(Locale.US, "%.0fx speed", it)) }
+            }.joinToString(" · ")
+            LiveLeaderboardEntry(
+                rank = idx + 1,
+                name = row.name,
+                creator = row.creator,
+                primaryMetricLabel = String.format(Locale.US, "WER %.2f%%", row.wer * 100.0),
+                secondaryMetricLabel = secondary,
+                openWeights = row.openWeights,
+                paramsBillions = paramsB,
+                estimatedBytes = paramsB?.let { (it * 900_000_000.0).toLong() },
+                huggingFaceRepo = matched?.recommendedRepo,
+                searchQuery = if (row.openWeights) cleanSearchQuery(row.name) else null,
+                searchCategory = if (row.openWeights) HubSearchCategory.SpeechAsr else null,
+                upstreamUrl = row.hostsUrl?.let { if (it.startsWith("http")) it else "$AA_BASE$it" }
+                    ?: "$AA_BASE/speech-to-text"
+            )
+        }
+    }
+
+    /** Parses Artificial Analysis Speech-to-Speech Arena leaderboard (`/speech-to-speech`). */
+    internal fun parseAaS2sLeaderboard(html: String): List<LiveLeaderboardEntry> {
+        val rsc = extractNextRscText(html).ifBlank { html }
+        val needle = "\"sliceKey\":\"overall\""
+        val seen = HashSet<String>()
+
+        data class RawS2s(
+            val id: String,
+            val name: String,
+            val creator: String,
+            val rank: Int,
+            val elo: Double,
+            val taskRate: Double?,
+            val appearances: Int
+        )
+
+        val rows = mutableListOf<RawS2s>()
+        var pos = 0
+        while (true) {
+            val hit = rsc.indexOf(needle, pos)
+            if (hit < 0) break
+            val objStart = rsc.lastIndexOf('{', hit)
+            if (objStart >= 0) {
+                val objText = extractBalancedJsonObject(rsc, objStart)
+                if (objText != null) {
+                    runCatching {
+                        val obj = JSONObject(objText)
+                        val name = obj.optString("name")
+                        val elo = obj.optDouble("elo", Double.NaN)
+                        val id = obj.optString("modelKey").ifBlank { obj.optString("id").ifBlank { name } }
+                        if (name.isNotBlank() && elo.isFinite() && seen.add(id)) {
+                            val rate = obj.optDouble("taskCompletionRate", Double.NaN)
+                                .takeIf { it.isFinite() && it in 0.0..1.0 }
+                            rows += RawS2s(
+                                id = id,
+                                name = name,
+                                creator = obj.optString("creatorName"),
+                                rank = obj.optInt("rank", Int.MAX_VALUE),
+                                elo = elo,
+                                taskRate = rate,
+                                appearances = obj.optInt("appearances", 0)
+                            )
+                        }
+                    }
+                    pos = objStart + objText.length
+                    continue
+                }
+            }
+            pos = hit + needle.length
+        }
+
+        return rows.sortedWith(compareBy<RawS2s> { it.rank }.thenByDescending { it.elo }).mapIndexed { idx, row ->
+            val lower = row.name.lowercase(Locale.ROOT)
+            val isOpen = lower.contains("qwen") || lower.contains("lfm") || lower.contains("ming") ||
+                lower.contains("personaplex") || lower.contains("moshi")
+            val matched = if (isOpen) ModelBenchmarkCatalog.matchRepoOrName(row.name) else null
+            val secondary = buildList {
+                row.taskRate?.let { add(String.format(Locale.US, "Task %.0f%%", it * 100.0)) }
+                if (row.appearances > 0) add(String.format(Locale.US, "%,d votes", row.appearances))
+            }.joinToString(" · ")
+            LiveLeaderboardEntry(
+                rank = idx + 1,
+                name = row.name,
+                creator = row.creator,
+                primaryMetricLabel = String.format(Locale.US, "ELO %.0f", row.elo),
+                secondaryMetricLabel = secondary,
+                openWeights = isOpen,
+                huggingFaceRepo = matched?.recommendedRepo,
+                searchQuery = if (isOpen) cleanSearchQuery(row.name) else null,
+                searchCategory = if (isOpen) HubSearchCategory.SpeechS2S else null,
+                upstreamUrl = "$AA_BASE/speech-to-speech"
             )
         }
     }

@@ -5,7 +5,7 @@
     {
       "path": "birefnet_lite_fp16.onnx",
       "size": 114538221,
-      "sha256": "d39b97ceb16ae654c1731f3dba0cf9b368d9cae74b5a57459b455cc8bfec402",
+      "sha256": "d39b897ceb16ae654c1731f3dba0cf9b368d9cae74b5a57459b455cc8bfec402",
       "url": "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/de15b22ba131738a16dff04aab8bdf8dc32e3ac1/onnx/model_fp16.onnx"
     }
   ]

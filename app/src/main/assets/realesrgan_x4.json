@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "modelId": "realesrgan-x4plus-v1",
+  "modelId": "realesrgan-x4plus-6b-v1",
   "files": [
     {
-      "path": "RealESRGAN_x4plus.safetensors",
-      "size": 66857868,
-      "sha256": "12d96825b1fab0b746db27dc9f88e2fef15840a982d3e8feab308116f909a53f",
-      "url": "https://huggingface.co/hlky/RealESRGAN_x4plus/resolve/d26309077818f05b76b5ee81f80e745814f183db/diffusion_pytorch_model.safetensors"
+      "path": "RealESRGAN_x4plus_6B.safetensors",
+      "size": 17888804,
+      "sha256": "443f8a2e8901b129924b1164a8d7cc6986b098012afe45ea310a7cb9e1a4a143",
+      "url": "https://huggingface.co/hlky/RealESRGAN_x4plus_anime_6B/resolve/47377cda8167907e6888d234f6747c8147338d35/diffusion_pytorch_model.safetensors"
     }
   ]
 }

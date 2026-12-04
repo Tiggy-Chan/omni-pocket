@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "modelId": "paddleocr-vl-1.8-bf16-v1",
+  "modelId": "paddleocr-vl-1.5-q8f16-v1",
   "files": [
     {
-      "path": "PaddleOCR-VL-1.8-GGUF.gguf",
-      "size": 935768736,
-      "sha256": "01583c92c074f87c87b6b79f40097848fdc79c752eb312dd77dfed4af61414ac",
-      "url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF/resolve/160d75aebaf1c56c6bd3b8b195e14d2a2b9b52a2/PaddleOCR-VL-1.8-GGUF.gguf"
+      "path": "PaddleOCR-VL-1.5-Q8_0.gguf",
+      "size": 498316224,
+      "sha256": "05e38cf42a239af34885439ab4df2ce94807997b773ff3f31b764b1d7f305b0a",
+      "url": "https://huggingface.co/noctrex/PaddleOCR-VL-1.5-GGUF/resolve/2ed8e92351aedf731f6ad08fa9022b1e14297a55/PaddleOCR-VL-1.5-Q8_0.gguf"
     },
     {
-      "path": "PaddleOCR-VL-1.8-GGUF-mmproj.gguf",
-      "size": 881770560,
-      "sha256": "7562bdda11508e21e988791409a01b2e65a7e7dd97d8ecd5baec475ec76ab567",
-      "url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF/resolve/160d75aebaf1c56c6bd3b8b195e14d2a2b9b52a2/PaddleOCR-VL-1.8-GGUF-mmproj.gguf"
+      "path": "mmproj-F16.gguf",
+      "size": 880415744,
+      "sha256": "68cf6bc6c4c54e3c177a080b37fdffe80b1193ae82c813fa1750d5172c311fca",
+      "url": "https://huggingface.co/noctrex/PaddleOCR-VL-1.5-GGUF/resolve/2ed8e92351aedf731f6ad08fa9022b1e14297a55/mmproj-F16.gguf"
     }
   ]
 }

@@ -261,6 +261,28 @@ object GgufHeaderParser {
             )
         }
 
+        // 4.05 ESRGAN / RealESRGAN super-resolution upscalers & ONNX matting models
+        if ((ext == "safetensors" || ext == "pth") &&
+            (lower.contains("esrgan") || lower.contains("ultrasharp") || lower.contains("realesrgan") || lower.contains("upscal"))
+        ) {
+            return LocalModelClassification(
+                suggestedType = HubModelType.ImageUpscaler,
+                confidence = LocalImportConfidence.High,
+                displayName = formatLocalDisplayName(baseTitle, quant),
+                quantTag = quant,
+                archHint = "esrgan"
+            )
+        }
+        if (ext == "onnx" && (lower.contains("birefnet") || lower.contains("rmbg") || lower.contains("modnet") || lower.contains("u2net") || lower.contains("matting"))) {
+            return LocalModelClassification(
+                suggestedType = HubModelType.ImageMatting,
+                confidence = LocalImportConfidence.High,
+                displayName = formatLocalDisplayName(baseTitle, quant),
+                quantTag = quant,
+                archHint = "onnx_matting"
+            )
+        }
+
         // 4. Modular & single-file image diffusion checkpoints
         val modularImage = detectModularImageMetadata(lower)
         if (modularImage != null) {
@@ -322,6 +344,49 @@ object GgufHeaderParser {
                 quantTag = quant,
                 archHint = speechFamily.wire,
                 metadata = meta
+            )
+        }
+
+        // 5.3 Speech-to-Speech / Omni Audio GGUF (LFM3-Audio / Ming-3.0-Audio)
+        if (ext == "gguf" && (lower.contains("lfm3-audio") || lower.contains("lfm3_audio") ||
+                lower.contains("ming-3.0-audio") || lower.contains("ming3_audio") || lower.contains("ming3-audio"))
+        ) {
+            val s2sFamily = if (lower.contains("lfm3")) AsrFamily.Lfm3Audio else AsrFamily.Ming3Audio
+            return LocalModelClassification(
+                suggestedType = HubModelType.SpeechS2S,
+                confidence = LocalImportConfidence.High,
+                displayName = formatLocalDisplayName(baseTitle, quant),
+                quantTag = quant,
+                archHint = s2sFamily.wire,
+                metadata = mapOf("family" to s2sFamily.wire)
+            )
+        }
+
+        // 5.4 Speech Recognition / ASR GGUF (audio.cpp native ASR families)
+        val asrFamily = AsrFamily.detectFromName(lower)
+        if (ext == "gguf" && asrFamily != null) {
+            return LocalModelClassification(
+                suggestedType = HubModelType.SpeechAsr,
+                confidence = LocalImportConfidence.High,
+                displayName = formatLocalDisplayName(baseTitle, quant),
+                quantTag = quant,
+                archHint = asrFamily.wire,
+                metadata = mapOf("family" to asrFamily.wire)
+            )
+        }
+
+        // 5.45 Document OCR VLM GGUF (PaddleOCR-VL / DeepSeek-OCR / dots.ocr)
+        if (ext == "gguf" && (lower.contains("paddleocr") || lower.contains("deepseek-ocr") ||
+                lower.contains("deepseek_ocr") || lower.contains("dotsocr") || lower.contains("dots.ocr"))
+        ) {
+            val flavor = OcrModelFlavor.detect(lower)
+            return LocalModelClassification(
+                suggestedType = HubModelType.DocumentOcr,
+                confidence = LocalImportConfidence.High,
+                displayName = formatLocalDisplayName(baseTitle, quant),
+                quantTag = quant,
+                archHint = flavor.wire,
+                metadata = mapOf("ocrFlavor" to flavor.wire)
             )
         }
 

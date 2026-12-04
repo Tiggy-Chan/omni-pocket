@@ -21,6 +21,11 @@ enum class HubModelType(val wire: String, val label: String) {
     VideoWan("video_wan", "视频模型"),
     MusicAudio("music_audio", "音乐模型"),
     SpeechTts("speech_tts", "语音模型"),
+    SpeechAsr("speech_asr", "转写模型"),
+    SpeechS2S("speech_s2s", "语音通话"),
+    DocumentOcr("document_ocr", "文档 OCR"),
+    ImageUpscaler("image_upscaler", "图像超分"),
+    ImageMatting("image_matting", "智能抠图"),
     Embedding("embedding", "向量嵌入");
 
     companion object {
@@ -530,7 +535,7 @@ class InstalledHubModelsRepository(private val context: Context) {
         for (file in regularFiles) {
             val lower = file.name.lowercase(java.util.Locale.ROOT)
             val ext = lower.substringAfterLast('.', "")
-            if (ext !in setOf("gguf", "safetensors", "ckpt")) continue
+            if (ext !in setOf("gguf", "safetensors", "ckpt", "pth", "onnx")) continue
             if (lower.endsWith(".part") || lower.endsWith(".importing")) continue
             if (lower.contains("mmproj") || lower.contains("imatrix")) continue
             if (SPLIT_PART_REGEX.containsMatchIn(file.name)) continue
@@ -547,7 +552,12 @@ class InstalledHubModelsRepository(private val context: Context) {
             val id = makeExternalModelId(classified.suggestedType.wire, file.canonicalPath)
             if (!seenIds.add(id)) continue
 
-            val pairMmproj = if (classified.suggestedType == HubModelType.GgufChat) siblingMmproj else null
+            val pairMmproj = if (classified.suggestedType in setOf(
+                    HubModelType.GgufChat,
+                    HubModelType.DocumentOcr,
+                    HubModelType.SpeechS2S
+                )
+            ) siblingMmproj else null
             val pairPhononVoice = if (classified.suggestedType == HubModelType.SpeechTts &&
                 classified.metadata["family"] == SpeechFamily.GradiumPhonon.wire
             ) {

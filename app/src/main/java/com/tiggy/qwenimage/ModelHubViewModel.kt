@@ -24,6 +24,7 @@ import com.tiggy.qwenimage.data.InstalledHubModel
 import com.tiggy.qwenimage.data.InstalledHubModelsRepository
 import com.tiggy.qwenimage.data.LiveBoardSource
 import com.tiggy.qwenimage.data.LiveChatTier
+import com.tiggy.qwenimage.data.LiveImageTrack
 import com.tiggy.qwenimage.data.LiveLeaderboardClient
 import com.tiggy.qwenimage.data.LiveLeaderboardSnapshot
 import com.tiggy.qwenimage.data.LiveMusicTrack
@@ -282,9 +283,10 @@ class ModelHubViewModel(application: Application) : AndroidViewModel(application
         chatTier: LiveChatTier = LiveChatTier.Tiny,
         musicTrack: LiveMusicTrack = LiveMusicTrack.Vocals,
         speechTrack: LiveSpeechTrack = LiveSpeechTrack.ControlledVoice,
+        imageTrack: LiveImageTrack = LiveImageTrack.TextToImage,
         forceRefresh: Boolean = false
     ) {
-        val boardId = LiveLeaderboardClient.boardId(source, modality, chatTier, musicTrack, speechTrack)
+        val boardId = LiveLeaderboardClient.boardId(source, modality, chatTier, musicTrack, speechTrack, imageTrack)
         if (!forceRefresh && _state.value.liveBoards[boardId] != null && boardId !in _state.value.liveLoading) {
             return
         }
@@ -305,6 +307,7 @@ class ModelHubViewModel(application: Application) : AndroidViewModel(application
                     chatTier = chatTier,
                     musicTrack = musicTrack,
                     speechTrack = speechTrack,
+                    imageTrack = imageTrack,
                     forceRefresh = forceRefresh
                 )
                 result.onSuccess { snap ->

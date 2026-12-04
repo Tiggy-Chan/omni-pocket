@@ -64,7 +64,8 @@ enum class BenchmarkModality(val label: String) {
     Image("图像"),
     Music("音乐"),
     Video("视频"),
-    Speech("语音")
+    Speech("语音"),
+    Transcribe("转写")
 }
 
 /**
@@ -817,6 +818,86 @@ object ModelBenchmarkCatalog {
             recommendedRepo = "audio-cpp/audio.cpp-gguf",
             searchCategory = HubSearchCategory.SpeechTts,
             aliases = listOf("qwen3-tts", "qwen3 tts", "qwen3_tts")
+        ),
+        ModelBenchmarkEntry(
+            id = "sensevoice-small",
+            familyName = "SenseVoice-Small",
+            modality = BenchmarkModality.Transcribe,
+            paramScale = "234M SAN-M CTC",
+            evidenceTier = EvidenceTier.OfficialReport,
+            source = "FunAudioLLM (Apache-2.0)",
+            primaryScoreLabel = "242 MB · 23 Langs · Ultra Fast",
+            secondaryScoreLabel = "zh/en/yue/ja/ko · ITN + Emotion/Event",
+            strengths = "端侧体积极致小巧（Q8 仅 242 MB），中英粤日韩识别速度比实时快十倍以上，适合语音输入与即时转写",
+            recommendedQuant = "Q8_0 (~242 MB)",
+            minRamGb = 4,
+            recommendedRepo = "FunAudioLLM/SenseVoiceSmall-GGUF-audiocpp",
+            searchCategory = HubSearchCategory.SpeechAsr,
+            aliases = listOf("sensevoice", "sensevoice-small", "sense_asr")
+        ),
+        ModelBenchmarkEntry(
+            id = "qwen3-asr",
+            familyName = "Qwen3-ASR (0.6B / 1.7B)",
+            modality = BenchmarkModality.Transcribe,
+            paramScale = "0.6B / 1.7B Audio-LM",
+            evidenceTier = EvidenceTier.PublicLeaderboard,
+            source = "Alibaba Qwen (Apache-2.0)",
+            primaryScoreLabel = "30+ Langs · Strong Chinese & Mixed",
+            secondaryScoreLabel = "Apache-2.0 · Standalone GGUF",
+            strengths = "通义开源高精度多语种转写模型，复杂中英混说、专有名词与方言鲁棒性突出",
+            recommendedQuant = "0.6B Q8_0 (~1.1 GB) / 1.7B Q8_0 (~2.3 GB)",
+            minRamGb = 6,
+            recommendedRepo = "audio-cpp/audio.cpp-gguf",
+            searchCategory = HubSearchCategory.SpeechAsr,
+            aliases = listOf("qwen3-asr", "qwen3 asr", "qwen3_asr", "qwen-asr")
+        ),
+        ModelBenchmarkEntry(
+            id = "moss-transcribe-diarize",
+            familyName = "MOSS-Transcribe-Diarize",
+            modality = BenchmarkModality.Transcribe,
+            paramScale = "Diarization ASR",
+            evidenceTier = EvidenceTier.OfficialReport,
+            source = "OpenMOSS (Apache-2.0)",
+            primaryScoreLabel = "50+ Langs · Speaker Labels + Timestamps",
+            secondaryScoreLabel = "Meeting Notes Ready · Q4_K 723 MB",
+            strengths = "单文件同时完成语音转文字、说话人分离与时间戳分段，极适合离线会议纪要与访谈整理",
+            recommendedQuant = "Q4_K (~723 MB) / Q8_0 (~1.05 GB)",
+            minRamGb = 6,
+            recommendedRepo = "audio-cpp/audio.cpp-gguf",
+            searchCategory = HubSearchCategory.SpeechAsr,
+            aliases = listOf("moss-transcribe", "moss transcribe", "moss_transcribe_diarize")
+        ),
+        ModelBenchmarkEntry(
+            id = "parakeet-tdt-v3",
+            familyName = "NVIDIA Parakeet-TDT 0.6B v3",
+            modality = BenchmarkModality.Transcribe,
+            paramScale = "0.6B FastConformer TDT",
+            evidenceTier = EvidenceTier.PublicLeaderboard,
+            source = "NVIDIA / Open ASR Leaderboard",
+            primaryScoreLabel = "25 European Langs · Top Throughput",
+            secondaryScoreLabel = "CC-BY-4.0 · Streaming TDT",
+            strengths = "英文与欧洲语种准确率与吞吐常居 Open ASR 榜单前列，适合英文播客与讲座转写",
+            recommendedQuant = "Q8_0 (~873 MB)",
+            minRamGb = 6,
+            recommendedRepo = "audio-cpp/audio.cpp-gguf",
+            searchCategory = HubSearchCategory.SpeechAsr,
+            aliases = listOf("parakeet", "parakeet-tdt", "parakeet tdt")
+        ),
+        ModelBenchmarkEntry(
+            id = "lfm3-audio-2b",
+            familyName = "LFM3-Audio 2B (S2S)",
+            modality = BenchmarkModality.Speech,
+            paramScale = "2B Native Speech-to-Speech",
+            evidenceTier = EvidenceTier.OfficialReport,
+            source = "Liquid AI",
+            primaryScoreLabel = "19 Langs · Native Audio In/Out",
+            secondaryScoreLabel = "Q4_K_M + mmproj ~1.31 GB · 24 kHz",
+            strengths = "单模型端到端听懂语音并直接流式回复语音与文字，专为端侧实时语音通话设计",
+            recommendedQuant = "Q4_K_M + mmproj Q8_0 (~1.31 GB)",
+            minRamGb = 6,
+            recommendedRepo = "LiquidAI/LFM3-Audio-2B-GGUF",
+            searchCategory = HubSearchCategory.SpeechS2S,
+            aliases = listOf("lfm3-audio", "lfm3 audio", "lfm3_audio")
         )
     )
 
@@ -892,6 +973,7 @@ object ModelBenchmarkCatalog {
             StarterModelPick(BenchmarkModality.Chat, "Qwen3.5 0.8B", "0.5 GB", builtInFilter = BenchmarkModality.Chat),
             StarterModelPick(BenchmarkModality.Chat, "MiniCPM5 1B", "0.7 GB", repo = "openbmb/MiniCPM5-1B-GGUF", category = HubSearchCategory.GgufChat),
             StarterModelPick(BenchmarkModality.Speech, "Ming-3.0-tts", "1.6 GB", builtInFilter = BenchmarkModality.Speech),
+            StarterModelPick(BenchmarkModality.Transcribe, "SenseVoice-Small", "0.24 GB", builtInFilter = BenchmarkModality.Transcribe),
             StarterModelPick(BenchmarkModality.Speech, "MOSS-TTS-Nano", "0.2 GB", repo = "audio-cpp/audio.cpp-gguf", category = HubSearchCategory.SpeechTts),
             StarterModelPick(BenchmarkModality.Decision, "OneJev 1.6 0.8B", "0.6 GB", repo = "OmniJev/OneJev-1.6-0.8B-GGUF", category = HubSearchCategory.DecisionGguf),
             StarterModelPick(BenchmarkModality.Image, "SD-Turbo", "2.5 GB", repo = "stabilityai/sd-turbo", category = HubSearchCategory.SdImage)
@@ -900,6 +982,7 @@ object ModelBenchmarkCatalog {
             StarterModelPick(BenchmarkModality.Chat, "Qwen3.5 4B", "2.8 GB", repo = "unsloth/Qwen3.5-4B-GGUF", category = HubSearchCategory.GgufChat),
             StarterModelPick(BenchmarkModality.Chat, "Gemma 4 E2B", "2.2 GB", repo = "unsloth/gemma-4-E2B-it-GGUF", category = HubSearchCategory.GgufChat),
             StarterModelPick(BenchmarkModality.Speech, "Ming-3.0-tts", "1.6 GB", builtInFilter = BenchmarkModality.Speech),
+            StarterModelPick(BenchmarkModality.Transcribe, "SenseVoice-Small", "0.24 GB", builtInFilter = BenchmarkModality.Transcribe),
             StarterModelPick(BenchmarkModality.Image, "Z-Image-Turbo", "3.5 GB", repo = "jayn7/Z-Image-Turbo-GGUF", category = HubSearchCategory.SdImage),
             StarterModelPick(BenchmarkModality.Music, "YuE2-3B", "2.9 GB", builtInFilter = BenchmarkModality.Music),
             StarterModelPick(BenchmarkModality.Video, "Wan2.1 1.3B", "2.5 GB", repo = "samuelchristlie/Wan2.1-T2V-1.3B-GGUF", category = HubSearchCategory.VideoWan)

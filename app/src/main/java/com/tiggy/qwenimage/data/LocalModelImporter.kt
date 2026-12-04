@@ -188,7 +188,9 @@ object LocalModelImporter {
         val opContext = coroutineContext
         val (uri, fileName, size) = inspectMmprojFile(context, mmprojUri)
         val targetModel = repo.find(targetModelId) ?: error("目标对话模型不存在")
-        require(targetModel.type == HubModelType.GgufChat) { "仅 GGUF 对话模型支持绑定 mmproj 视觉组件" }
+        require(
+            targetModel.type in setOf(HubModelType.GgufChat, HubModelType.DocumentOcr, HubModelType.SpeechS2S)
+        ) { "仅 GGUF 对话、文档 OCR 或语音通话模型支持绑定 mmproj 组件" }
         val modelDir = repo.modelBaseDir(targetModel)
         check(modelDir.isDirectory || modelDir.mkdirs()) { "模型目录不存在" }
         val available = StatFs(modelDir.path).availableBytes
@@ -305,7 +307,9 @@ object LocalModelImporter {
             var mmprojWritten = 0L
             val mmprojName = preview.pairedMmprojName
             val mmprojUri = preview.pairedMmprojUri
-            if (selectedType == HubModelType.GgufChat && mmprojUri != null && !mmprojName.isNullOrBlank()) {
+            if (selectedType in setOf(HubModelType.GgufChat, HubModelType.DocumentOcr, HubModelType.SpeechS2S) &&
+                mmprojUri != null && !mmprojName.isNullOrBlank()
+            ) {
                 val mmDest = File(staging, mmprojName)
                 mmprojWritten = copyUriToFile(context, mmprojUri, mmDest, opContext) { done ->
                     onProgress(mmprojName, written + done, expectedTotal.coerceAtLeast(written + done))

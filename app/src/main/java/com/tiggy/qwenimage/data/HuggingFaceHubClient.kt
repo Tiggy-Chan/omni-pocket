@@ -13,6 +13,9 @@ enum class HubSearchCategory(val label: String, val hint: String) {
     VideoWan("视频", "搜索 Wan2.2 / Wan2.1 GGUF 视频模型"),
     MusicAudio("音乐", "搜索 ACE-Step / YuE2 / HeartMuLa / Stable Audio GGUF"),
     SpeechTts("语音", "搜索 Ming-3.0-TTS / Breeze / Qwen3-TTS / VoxCPM2 / MOSS-TTS GGUF"),
+    SpeechAsr("转写", "搜索 SenseVoice / Qwen3-ASR / MOSS-Transcribe / Parakeet GGUF"),
+    SpeechS2S("语音通话", "搜索 LFM3-Audio / Ming-3.0-Audio 端到端语音对话 GGUF"),
+    DocumentOcr("扫描 OCR", "搜索 PaddleOCR-VL / DeepSeek-OCR / dots.ocr GGUF"),
     Embedding("向量嵌入", "搜索知识库嵌入模型，如 bge-small-zh、Qwen3-Embedding")
 }
 
@@ -285,6 +288,27 @@ object HuggingFaceHubClient {
                         add("search=${HubUrlRewriter.encodeSegment(effective)}")
                     }
                 }
+                HubSearchCategory.SpeechAsr -> {
+                    if (trimmed.isEmpty()) {
+                        add("author=audio-cpp")
+                    } else {
+                        val effective = if (trimmed.contains("gguf", ignoreCase = true)) trimmed else "$trimmed gguf"
+                        add("search=${HubUrlRewriter.encodeSegment(effective)}")
+                    }
+                }
+                HubSearchCategory.SpeechS2S -> {
+                    val effective = when {
+                        trimmed.isEmpty() -> "LFM3-Audio gguf"
+                        trimmed.contains("gguf", ignoreCase = true) -> trimmed
+                        else -> "$trimmed gguf"
+                    }
+                    add("search=${HubUrlRewriter.encodeSegment(effective)}")
+                }
+                HubSearchCategory.DocumentOcr -> {
+                    add("filter=gguf")
+                    val effective = if (trimmed.isEmpty()) "ocr" else trimmed
+                    add("search=${HubUrlRewriter.encodeSegment(effective)}")
+                }
                 HubSearchCategory.Embedding -> {
                     add("filter=gguf")
                     val effective = if (trimmed.isEmpty()) "embedding" else trimmed
@@ -370,6 +394,9 @@ object HuggingFaceHubClient {
             HubSearchCategory.VideoWan -> extractWanVideoOptions(repo, revision, files)
             HubSearchCategory.MusicAudio -> extractMusicAudioOptions(repo, revision, files)
             HubSearchCategory.SpeechTts -> extractSpeechTtsOptions(repo, revision, files)
+            HubSearchCategory.SpeechAsr -> extractSpeechAsrOptions(repo, revision, files)
+            HubSearchCategory.SpeechS2S -> extractSpeechS2SOptions(repo, revision, files)
+            HubSearchCategory.DocumentOcr -> extractDocumentOcrOptions(repo, revision, files)
             HubSearchCategory.Embedding -> extractEmbeddingOptions(repo, revision, files)
         }
     }
@@ -1090,6 +1117,180 @@ object HuggingFaceHubClient {
         )
     }
 
+    private fun extractSpeechAsrOptions(
+        repo: String,
+        revision: String,
+        files: List<HfDownloadFile>
+    ): List<HfRepoOption> {
+        val ggufs = files.filter { file ->
+            val lower = file.path.lowercase(Locale.ROOT)
+            val name = lower.substringAfterLast('/')
+            lower.endsWith(".gguf") &&
+                !lower.contains("mmproj") &&
+                !lower.contains("imatrix") &&
+                !name.endsWith("-lora.gguf") &&
+                !lower.contains("legacy")
+        }
+        val results = mutableListOf<HfRepoOption>()
+        for (file in ggufs) {
+            val lower = "${repo.lowercase(Locale.ROOT)}/${file.path.lowercase(Locale.ROOT)}"
+            val family = AsrFamily.detectFromName(lower) ?: continue
+            if (family == AsrFamily.Lfm3Audio || family == AsrFamily.Ming3Audio) continue
+            val fileName = file.path.substringAfterLast('/')
+            val isSplit = SPLIT_GGUF_REGEX.containsMatchIn(fileName)
+            val quant = extractQuantTag(fileName)
+            val sizeTag = when {
+                lower.contains("1.7b") || lower.contains("1_7b") -> " 1.7B"
+                lower.contains("0.6b") || lower.contains("0_6b") -> " 0.6B"
+                else -> ""
+            }
+            val label = "${family.displayName}$sizeTag · ${quant ?: "GGUF"}"
+            results += HfRepoOption(
+                id = sanitizeModelId("asr", repo, file.path),
+                label = label,
+                repo = repo,
+                revision = revision,
+                type = HubModelType.SpeechAsr,
+                format = HfFileFormat.Gguf,
+                entryFile = file.path,
+                files = listOf(file),
+                totalBytes = file.size,
+                quantTag = quant,
+                splitWarning = if (isSplit) "分片 GGUF 文件暂不支持单文件直接加载" else null,
+                companionSummary = "单文件自包含 ASR GGUF（支持手机离线转写）",
+                metadata = mapOf("family" to family.wire),
+                splitWarningKey = if (isSplit) HubSplitWarning.SplitGguf else null,
+                companionNoteKey = HubCompanionNote.SelfContainedAudioGguf
+            )
+        }
+        fun asrRank(wire: String?): Int = when (wire) {
+            AsrFamily.SenseVoice.wire -> 0
+            AsrFamily.Qwen3Asr.wire -> 1
+            AsrFamily.MossTranscribeDiarize.wire -> 2
+            AsrFamily.ParakeetTdt.wire -> 3
+            AsrFamily.NemotronAsr.wire -> 4
+            AsrFamily.FunAsrNano.wire -> 5
+            else -> 6
+        }
+        return results.sortedWith(
+            compareBy<HfRepoOption> { it.splitWarning != null }
+                .thenBy { asrRank(it.metadata["family"]) }
+                .thenBy { quantPriority(it.quantTag) }
+                .thenBy { it.totalBytes }
+        )
+    }
+
+    private fun extractSpeechS2SOptions(
+        repo: String,
+        revision: String,
+        files: List<HfDownloadFile>
+    ): List<HfRepoOption> {
+        val ggufs = files.filter { it.path.endsWith(".gguf", ignoreCase = true) }
+        val mmprojs = ggufs.filter { it.path.lowercase(Locale.ROOT).contains("mmproj") }
+        val mainFiles = ggufs.filterNot {
+            val l = it.path.lowercase(Locale.ROOT)
+            l.contains("mmproj") || l.contains("imatrix")
+        }
+        val results = mutableListOf<HfRepoOption>()
+        for (file in mainFiles) {
+            val lower = "${repo.lowercase(Locale.ROOT)}/${file.path.lowercase(Locale.ROOT)}"
+            val family = when {
+                lower.contains("lfm3-audio") || lower.contains("lfm3_audio") -> AsrFamily.Lfm3Audio
+                lower.contains("ming-3.0-audio") || lower.contains("ming3_audio") || lower.contains("ming3-audio") -> AsrFamily.Ming3Audio
+                else -> continue
+            }
+            val fileName = file.path.substringAfterLast('/')
+            val quant = extractQuantTag(fileName)
+            val isSplit = SPLIT_GGUF_REGEX.containsMatchIn(fileName)
+            val pairedMmproj = if (family == AsrFamily.Lfm3Audio && mmprojs.isNotEmpty()) {
+                val exact = mmprojs.firstOrNull { it.path.substringAfterLast('/').equals("mmproj-$fileName", ignoreCase = true) }
+                val q8 = mmprojs.firstOrNull { it.path.lowercase(Locale.ROOT).contains("q8_0") }
+                exact ?: q8 ?: mmprojs.first()
+            } else null
+            val bundle = listOfNotNull(file, pairedMmproj)
+            val meta = buildMap {
+                put("family", family.wire)
+                if (pairedMmproj != null) put("mmprojFile", pairedMmproj.path)
+            }
+            results += HfRepoOption(
+                id = sanitizeModelId("s2s", repo, file.path),
+                label = "${family.displayName} · ${quant ?: "GGUF"}",
+                repo = repo,
+                revision = revision,
+                type = HubModelType.SpeechS2S,
+                format = HfFileFormat.Gguf,
+                entryFile = file.path,
+                files = bundle,
+                totalBytes = bundle.sumOf { it.size },
+                quantTag = quant,
+                splitWarning = if (isSplit) "分片 GGUF 文件暂不支持单文件直接加载" else null,
+                companionSummary = if (pairedMmproj != null) {
+                    "已自动配对音频编码与声码器 ${pairedMmproj.path.substringAfterLast('/')}"
+                } else {
+                    "单文件自包含端到端语音对话 GGUF"
+                },
+                metadata = meta,
+                splitWarningKey = if (isSplit) HubSplitWarning.SplitGguf else null
+            )
+        }
+        return results.sortedWith(
+            compareBy<HfRepoOption> { it.splitWarning != null }
+                .thenBy { quantPriority(it.quantTag) }
+                .thenBy { it.totalBytes }
+        )
+    }
+
+    private fun extractDocumentOcrOptions(
+        repo: String,
+        revision: String,
+        files: List<HfDownloadFile>
+    ): List<HfRepoOption> {
+        val ggufs = files.filter { it.path.endsWith(".gguf", ignoreCase = true) }
+        val mmprojs = ggufs.filter { it.path.lowercase(Locale.ROOT).contains("mmproj") }
+        val mainFiles = ggufs.filterNot {
+            val l = it.path.lowercase(Locale.ROOT)
+            l.contains("mmproj") || l.contains("imatrix")
+        }
+        val preferredMmproj = mmprojs.firstOrNull { it.path.lowercase(Locale.ROOT).contains("q8_0") }
+            ?: mmprojs.firstOrNull { it.path.lowercase(Locale.ROOT).contains("f16") || it.path.lowercase(Locale.ROOT).contains("bf16") }
+            ?: mmprojs.firstOrNull()
+        val flavor = OcrModelFlavor.detect(repo)
+        return mainFiles.map { file ->
+            val fileName = file.path.substringAfterLast('/')
+            val quant = extractQuantTag(fileName)
+            val isSplit = SPLIT_GGUF_REGEX.containsMatchIn(fileName)
+            val bundle = listOfNotNull(file, preferredMmproj)
+            val meta = buildMap {
+                put("ocrFlavor", flavor.wire)
+                if (preferredMmproj != null) put("mmprojFile", preferredMmproj.path)
+            }
+            HfRepoOption(
+                id = sanitizeModelId("ocr", repo, file.path),
+                label = fileName,
+                repo = repo,
+                revision = revision,
+                type = HubModelType.DocumentOcr,
+                format = HfFileFormat.Gguf,
+                entryFile = file.path,
+                files = bundle,
+                totalBytes = bundle.sumOf { it.size },
+                quantTag = quant,
+                splitWarning = if (isSplit) "分片 GGUF 文件暂不支持单文件直接加载" else null,
+                companionSummary = if (preferredMmproj != null) {
+                    "已自动配对视觉投影 ${preferredMmproj.path.substringAfterLast('/')}"
+                } else {
+                    "需配对 mmproj 视觉投影文件以支持文档识图"
+                },
+                metadata = meta,
+                splitWarningKey = if (isSplit) HubSplitWarning.SplitGguf else null
+            )
+        }.sortedWith(
+            compareBy<HfRepoOption> { it.splitWarning != null }
+                .thenBy { quantPriority(it.quantTag) }
+                .thenBy { it.totalBytes }
+        )
+    }
+
     fun quickSearchKeywords(category: HubSearchCategory): List<String> = when (category) {
         HubSearchCategory.GgufChat -> listOf("Inkling-2", "Qwen3.5", "MiniCPM5", "Gemma 4", "Qwen3", "DeepSeek-R1", "Llama-3.2")
         HubSearchCategory.MnnChat -> listOf("Qwen3.5", "MiniCPM5", "Qwen3", "DeepSeek", "Qwen2.5", "Gemma")
@@ -1098,6 +1299,9 @@ object HuggingFaceHubClient {
         HubSearchCategory.VideoWan -> listOf("MiniMax-H3", "Wan2.2", "Wan2.1")
         HubSearchCategory.MusicAudio -> listOf("ACE-Step", "Yue2", "HeartMuLa", "Stable-Audio")
         HubSearchCategory.SpeechTts -> listOf("Ming-3.0-TTS", "Breeze-TTS", "MOSS-TTS-Nano", "VoxCPM2", "Qwen3-TTS", "Phonon")
+        HubSearchCategory.SpeechAsr -> listOf("SenseVoice", "Qwen3-ASR", "MOSS-Transcribe", "Parakeet-TDT", "Nemotron-ASR", "Fun-ASR-Nano")
+        HubSearchCategory.SpeechS2S -> listOf("LFM3-Audio", "Ming-3.0-Audio")
+        HubSearchCategory.DocumentOcr -> listOf("PaddleOCR-VL", "DeepSeek-OCR-2", "DeepSeek-OCR", "dots.ocr")
         HubSearchCategory.Embedding -> listOf("Qwen3-Embedding", "bge-small-zh", "bge-m3", "nomic-embed")
     }
 
@@ -1163,6 +1367,19 @@ object HuggingFaceHubClient {
             HfRepoSummary("audio-cpp/Ming-3.0-TTS-0.5B-GGUF", "audio-cpp", "Ming-3.0-TTS-0.5B-GGUF", 0, 0, "text-to-speech", listOf("ming3-tts", "gguf", "mit"), false, "蚂蚁 Ming-3.0-tts 0.5B（AA 开源克隆 #1 · 发音鲁棒性全榜 #1 · MIT · 44.1 kHz，Q8_0 1.62 GB）", "curated_ming3_tts"),
             HfRepoSummary("audio-cpp/audio.cpp-gguf", "audio-cpp", "audio.cpp-gguf", 0, 0, "text-to-speech", listOf("breeze-tts", "moss-tts-nano", "voxcpm2", "qwen3-tts", "gguf"), false, "含 Breeze TTS 2（AA 开源 #2）、MOSS-TTS-Nano 100M（184 MB 极速中英克隆）、VoxCPM2 与 Qwen3-TTS 12Hz", "curated_audiocpp_tts"),
             HfRepoSummary("gradium/phonon-31m-en-audiocpp", "gradium", "phonon-31m-en-audiocpp", 0, 0, "text-to-speech", listOf("phonon", "gguf", "apache-2.0"), false, "Gradium Phonon 31M 英文极速语音（AA 开源 #4 · Apache-2.0 · 仅 81 MB）", "curated_phonon_31m")
+        )
+        HubSearchCategory.SpeechAsr -> listOf(
+            HfRepoSummary("FunAudioLLM/SenseVoiceSmall-GGUF-audiocpp", "FunAudioLLM", "SenseVoiceSmall-GGUF-audiocpp", 0, 0, "automatic-speech-recognition", listOf("sensevoice", "asr", "gguf", "apache-2.0"), false, "FunAudioLLM SenseVoice-Small（Apache-2.0 · 23 语种中英粤日韩 · Q8 仅 242 MB · 极速转写）", "curated_sensevoice_asr"),
+            HfRepoSummary("audio-cpp/audio.cpp-gguf", "audio-cpp", "audio.cpp-gguf", 0, 0, "automatic-speech-recognition", listOf("qwen3-asr", "moss-transcribe", "parakeet", "nemotron", "gguf"), false, "含 Qwen3-ASR 0.6B/1.7B、MOSS-Transcribe-Diarize（说话人分离+时间戳）、Parakeet-TDT v3 与 Nemotron 3.5 ASR", "curated_audiocpp_asr")
+        )
+        HubSearchCategory.SpeechS2S -> listOf(
+            HfRepoSummary("LiquidAI/LFM3-Audio-2B-GGUF", "LiquidAI", "LFM3-Audio-2B-GGUF", 0, 0, "audio-to-audio", listOf("lfm3-audio", "s2s", "gguf"), false, "Liquid AI LFM3-Audio 2B（19 语言 · 原生端到端语音通话 · Q4_K_M + mmproj 仅 1.31 GB）", "curated_lfm3_audio"),
+            HfRepoSummary("audio-cpp/Ming-3.0-Audio-Tiny-GGUF", "audio-cpp", "Ming-3.0-Audio-Tiny-GGUF", 0, 0, "audio-to-audio", listOf("ming3-audio", "s2s", "gguf", "mit"), false, "蚂蚁 Ming-3.0-Audio-Tiny（MIT · 统一语音理解+克隆+对话，建议 16 GB+ 内存）", "curated_ming3_audio")
+        )
+        HubSearchCategory.DocumentOcr -> listOf(
+            HfRepoSummary("PaddlePaddle/PaddleOCR-VL-1.8-GGUF", "PaddlePaddle", "PaddleOCR-VL-1.8-GGUF", 0, 0, "image-text-to-text", listOf("paddleocr", "ocr", "gguf", "apache-2.0"), false, "飞桨 PaddleOCR-VL 1.8（0.9B · OmniDocBench 97.44 · 109 语种文档/表格/公式解析 · Apache-2.0）", "curated_paddleocr_vl18"),
+            HfRepoSummary("42ailab/DeepSeek-OCR-2-GGUF", "42ailab", "DeepSeek-OCR-2-GGUF", 0, 0, "image-text-to-text", listOf("deepseek-ocr", "ocr", "gguf", "apache-2.0"), false, "DeepSeek-OCR-2 开源文档转 Markdown 视觉解析模型（Apache-2.0，Q4_K_M + mmproj 约 2.3 GB）", "curated_deepseek_ocr2"),
+            HfRepoSummary("PaddlePaddle/PaddleOCR-VL-1.5-GGUF", "PaddlePaddle", "PaddleOCR-VL-1.5-GGUF", 0, 0, "image-text-to-text", listOf("paddleocr", "ocr", "gguf", "apache-2.0"), false, "飞桨 PaddleOCR-VL 1.5 官方 GGUF 稳定版（0.9B · Apache-2.0）", "curated_paddleocr_vl15")
         )
         HubSearchCategory.Embedding -> listOf(
             HfRepoSummary("CompendiumLabs/bge-small-zh-v1.5-gguf", "CompendiumLabs", "bge-small-zh-v1.5-gguf", 0, 0, "feature-extraction", listOf("gguf", "bge", "zh"), false, "轻量中文/双语知识库嵌入模型（Q8_0 仅 26 MB，毫秒级向量化）", "curated_bge_small_zh"),
