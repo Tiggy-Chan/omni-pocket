@@ -8,8 +8,8 @@
 <h1 align="center">Omni Pocket</h1>
 
 <p align="center">
-  <strong>五种模态，全部装进口袋。全端本地离线，零云端依赖。</strong><br />
-  运行在 Android 手机端（<code>arm64-v8a</code>）的本地多模态 AI 对话、决策、图像、音乐与视频工作台。
+  <strong>六种模态，全部装进口袋。全端本地离线，零云端依赖。</strong><br />
+  运行在 Android 手机端（<code>arm64-v8a</code>）的本地多模态 AI 对话、决策、图像、音乐、视频与语音（TTS）工作台。
 </p>
 
 <p align="center">
@@ -63,7 +63,7 @@
 
 ---
 
-## 五大本地模态与推理引擎
+## 六大本地模态与推理引擎
 
 | 模态 | 内置与社区模型生态 | 本机推理引擎与加速 | 核心能力 |
 | :--- | :--- | :--- | :--- |
@@ -72,6 +72,7 @@
 | **图像** | **Qwen-Image 2.1**、**MOSS-Image SFT**，以及社区 **FLUX.3 Image Klein**、**ERNIE-Image-Turbo**、**Z-Image-Turbo**、**FLUX.2-Klein 4B/9B** 与 **SD 1.5 / SDXL** 权重 | MNN（int4 编码器 + OpenCL DiT）与统一 16KB 页对齐 `libsd_jni.so`（`stable-diffusion.cpp` OpenCL + `--mmap` + 重负载自动磁盘流式 + VAE 分块，独立 `:engine` 进程运行） | 文生图、通用 **图生图（img2img）**（可调重绘强度）与参考图编辑（`Qwen-Image`、`FLUX.3/FLUX.2`、`SD 1.5 / SDXL`）、多区域坐标布局、共享组件自动复用 |
 | **音乐** | 内置 **YuE2-3B** + 可下载 **ACE-Step 1.5 Turbo/Base**、**HeartMuLa 3B**、**Stable Audio 3 Small/Medium** GGUF | 统一 16KB 页对齐 `libyue2_jni.so`（[audio.cpp](https://github.com/0xShug0/audio.cpp)，`armv8.2-a+dotprod` CPU + **Vulkan GPU**，独立 `:engine` 进程运行） | 48 kHz 立体声 WAV 合成，支持人声/纯音乐/音效，旋律思考链同步输出可读 **ABC 乐谱** 并支持一键导出 **`.abc` 与标准 MIDI（`.mid`）** 进 DAW 二次编曲，支持原生 `MediaCodec` 导出 `.m4a` |
 | **视频** | 内置 **Wan2.2-TI2V-5B-Turbo** + 社区 **MiniMax-H3（pi-H3 2/4 步音画同步）**、**Wan2.2-5B**、**Wan2.1-1.3B** GGUF DiT 权重 | 统一 16KB 页对齐 `libsd_jni.so`（`SD_WEBM=ON`、`pi-Flow` 调度器、**全架构 `--mmap` + 磁盘流式加载** 与 12GB/16GB 内存预算自适应、`diffusion=GPUOpenCL, te=CPU, vae=CPU`，独立 `:engine` 进程） | 文生视频与首帧/参考图生视频（`FL2VA` / `Ref2VA`）、原生 24 fps 音画同步 WebM、原生 `MediaCodec` 转 `.mp4`（H.264/AAC）分享、VAE 分块解码 |
+| **语音（TTS）** | 内置 **Ming-3.0-tts 0.5B**（MIT，44.1 kHz，Q8_0 1.62 GB）+ 可下载 **MOSS-TTS-Nano 100M**（184 MB）、**Breeze TTS 2**、**VoxCPM2**、**Qwen3-TTS 12Hz** 与 **Phonon 31M（英文 81 MB）** 单文件 GGUF | 统一 16KB 页对齐 `libyue2_jni.so`（[audio.cpp](https://github.com/0xShug0/audio.cpp)，`armv8.2-a+dotprod` CPU + **Vulkan GPU**，独立 `:engine` 进程，零 `espeak-ng`/Python 依赖） | 全端离线语音合成、**零样本声音克隆**（自动通过 `MediaCodec` 解码 WAV/MP3/M4A 参考音）、**自然语言捏声音（Voice Design）**、14 种副语言标签、情绪/语速/粤语/川渝话控制、**对话页一键本地朗读**，支持 `.wav` / `.m4a` 导出分享 |
 
 ---
 
@@ -85,7 +86,7 @@
   <img src="docs/assets/showcase/ui-dark-zh.png" width="19%" alt="深色主题下的本地对话界面" />
 </p>
 
-- **全模态实时能力榜单（`能力参考`）**：直接拉取并展示 [Artificial Analysis](https://artificialanalysis.ai/) 全部 5 大模态公开排行榜（`开源 LLM`、`Decision Index v2.1`、`图像 T2I`、`视频 T2V`、`音乐人声与纯音乐`），同时接入 [Jev Decision Index](https://huggingface.co/spaces/multimodalart/jev-decision-index) 与 [Hugging Face Open LLM Leaderboard (≤10B)](https://huggingface.co/spaces/open-llm-leaderboard/open_llm_leaderboard)；清晰标注原始数据来源与原文链接，支持本地磁盘缓存、离线端侧精选降级、按当前手机内存实时评估流畅度，并可一键跳转到 Hugging Face 搜索下载。
+- **全模态实时能力榜单（`能力参考`）**：直接拉取并展示 [Artificial Analysis](https://artificialanalysis.ai/) 全部 6 大模态公开排行榜（`开源 LLM`、`Decision Index v2.1`、`图像 T2I`、`视频 T2V`、`音乐人声与纯音乐`、`语音 TTS 同音色克隆与原生音色`），同时接入 [Jev Decision Index](https://huggingface.co/spaces/multimodalart/jev-decision-index) 与 [Hugging Face Open LLM Leaderboard (≤10B)](https://huggingface.co/spaces/open-llm-leaderboard/open_llm_leaderboard)；清晰标注原始数据来源与原文链接，支持本地磁盘缓存、离线端侧精选降级、按当前手机内存实时评估流畅度，并可一键跳转到 Hugging Face 搜索下载。
 - **Hugging Face 与国内镜像无缝切换**：在 **模型 → 切换源** 或 **设置 → 模型下载镜像** 中一键切换 `Hugging Face (https://huggingface.co)`、`HF-Mirror 国内镜像 (https://hf-mirror.com)`（中国大陆语言环境默认启用）或自定义 HTTPS 镜像，支持填写受限仓库 Access Token 与延迟测速。数 GB 权重通过 `ModelDownloadService` 前台服务后台稳定下载，支持断点续传、严格 `Content-Range` 校验与 SHA-256 / LFS OID 完整性校验。
 - **自定义共享模型目录、零复制外部挂载与原生导出分享**：默认免权限使用应用私有目录，也可在 **模型 → 存储目录** 或 **设置 → 模型存储与共享目录** 切换至 `/sdcard/Download/OmniPocket/models` 或自定义文件夹（卸载不丢失），并支持**零复制扫描挂载**其他本地 AI 应用（如 IRIDIS / Nightmare / Local Dream）的共享目录（自动配对同目录 `mmproj*.gguf`，移除不删源文件）；同时保留 SAF 零权限导入、本地 RAG、文档摘要，以及原生 `MediaCodec` / `PdfDocument` / MIDI 导出（`.mp4`、`.m4a`、`.abc`、`.mid`、Markdown、PDF）。
 - **合规 16KB 原生架构、R8 轻量瘦身与 Android 16 实时胶囊**：全部推理引擎封装为 16KB ELF 页对齐原生 JNI 动态库，无任何命令行子进程调用，隔离运行于私有 `:engine` 进程，经 R8 裁剪后包体仅约 41 MB，支持 APK v1 + v2 + v3 完整签名与后台保活通知（Android 16+ 自动升级为 Live Updates 实时进度胶囊）。
@@ -99,7 +100,7 @@
    - **GitHub 官方下载**：[GitHub Releases (`v0.2.5`)](https://github.com/Tiggy-Chan/omni-pocket/releases/latest)
    - **国内高速镜像直链（任选其一）**：[镜像 1 (`ghfast.top`)](https://ghfast.top/https://github.com/Tiggy-Chan/omni-pocket/releases/latest/download/omni-pocket-v0.2.5-arm64-v8a.apk) · [镜像 2 (`gh-proxy.com`)](https://gh-proxy.com/https://github.com/Tiggy-Chan/omni-pocket/releases/latest/download/omni-pocket-v0.2.5-arm64-v8a.apk)（安装后应用内置多镜像自动检查更新）
 2. 打开 **模型 → 本地模型**，可根据顶部 **本机内存起步推荐** 一键拉取适合 8 GB / 12 GB / 16 GB+ 手机的首选模型，或点击 **存储目录** 挂载 `/sdcard/Download/` 下的已有共享权重。
-3. 权重就绪后即可随时离线使用，全部 5 个工作区零云端请求。
+3. 权重就绪后即可随时离线使用，全部 6 个工作区零云端请求。
 
 > **覆盖升级提示**：正式版均使用固定签名密钥签发（包名 `com.tiggy.omnipocket`）。后续升级请直接覆盖安装，**切勿卸载重装**（或在「模型 → 存储目录」切换到 `Download/OmniPocket` 以实现卸载保留）。
 
@@ -113,7 +114,7 @@
 git submodule update --init --depth 1 third_party/stable-diffusion.cpp third_party/llama.cpp
 git -C third_party/stable-diffusion.cpp submodule update --init --depth 1 ggml thirdparty/libwebp thirdparty/libwebm
 
-# 编译统一 stable-diffusion.cpp（Wan2.2 + MOSS + 通用 SD）与 audio.cpp（YuE2 / ACE-Step / HeartMuLa / Stable Audio）
+# 编译统一 stable-diffusion.cpp（Wan2.2 + MOSS + 通用 SD）与 audio.cpp（音乐 + 语音 TTS）
 ANDROID_HOME=<sdk> JOBS=4 bash scripts/build_sd_android.sh
 ANDROID_HOME=<sdk> JOBS=4 bash scripts/build_yue2_android.sh
 
@@ -169,7 +170,7 @@ bash scripts/test_decision_host.sh
 - [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) — Apache-2.0
 - [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) 与 [ggml](https://github.com/leejet/ggml) — MIT（`95ff7623` + `patches/sd-opencl-conv3d-bias.patch` + `patches/sd-piflow-h3.patch`，集成 [pi-Flow / pi-H3](https://github.com/Lakonik/ComfyUI-piFlow)）
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) — MIT（`6d8a8886` + `patches/llama-elephant-decision.patch`）与 [Arm KleidiAI](https://github.com/ARM-software/kleidiai) — Apache-2.0（`v1.32.0`）
-- [audio.cpp](https://github.com/0xShug0/audio.cpp) — Apache-2.0（`3a0dd44`）；[YuE2](https://github.com/multimodal-art-projection/YuE) 权重 — CC-BY-NC-4.0（仅限非商业）
+- [audio.cpp](https://github.com/0xShug0/audio.cpp) — Apache-2.0（`3a0dd44`）；[Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts) 权重 — MIT；[YuE2](https://github.com/multimodal-art-projection/YuE) 权重 — CC-BY-NC-4.0（仅限非商业）
 - [Elephant-1](https://huggingface.co/baselabs/elephant-1) — MIT；[OneJev](https://github.com/OmniJev/OneJev) 协议 — Apache-2.0
 - [Haze](https://github.com/chrisbanes/haze) — Apache-2.0
 - **Omni Pocket** 应用代码 — **Apache-2.0**

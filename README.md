@@ -8,8 +8,8 @@
 <h1 align="center">Omni Pocket</h1>
 
 <p align="center">
-  <strong>Five AI modalities. One pocket. Zero cloud.</strong><br />
-  On-device Chat, Decision, Image, Music &amp; Video Studio for Android (<code>arm64-v8a</code>).
+  <strong>Six AI modalities. One pocket. Zero cloud.</strong><br />
+  On-device Chat, Decision, Image, Music, Video &amp; Voice (TTS) Studio for Android (<code>arm64-v8a</code>).
 </p>
 
 <p align="center">
@@ -63,7 +63,7 @@ Every screenshot, animation, image, and video clip below was captured live on a 
 
 ---
 
-## Five Local Modalities, One Unified Studio
+## Six Local Modalities, One Unified Studio
 
 | Modality | Built-in & Community Models | Local Runtime & Acceleration | Key Capabilities |
 | :--- | :--- | :--- | :--- |
@@ -72,6 +72,7 @@ Every screenshot, animation, image, and video clip below was captured live on a 
 | **Image** | **Qwen-Image 2.1**, **MOSS-Image SFT**, plus community **FLUX.3 Image Klein**, **ERNIE-Image-Turbo**, **Z-Image-Turbo**, **FLUX.2-Klein 4B/9B**, and **SD 1.5 / SDXL** checkpoints | MNN (int4 encoder + OpenCL DiT) & unified 16KB-aligned `libsd_jni.so` (`stable-diffusion.cpp` OpenCL + `--mmap` + adaptive disk streaming + VAE tiling in isolated `:engine` process) | Text-to-image, universal **img2img** (with denoise strength) & reference editing (`Qwen-Image`, `FLUX.3/FLUX.2`, `SD 1.5 / SDXL`), native JSON layouts, shared companion reuse |
 | **Music** | Built-in **YuE2-3B** + downloadable **ACE-Step 1.5 Turbo/Base**, **HeartMuLa 3B**, and **Stable Audio 3 Small/Medium** GGUFs | Unified 16KB-aligned `libyue2_jni.so` ([audio.cpp](https://github.com/0xShug0/audio.cpp), `armv8.2-a+dotprod` CPU + **Vulkan GPU** in `:engine` process) | 48 kHz stereo WAV synthesis, vocals/instrumentals/SFX, melody CoT with readable **ABC musical notation**, **`.abc` & Standard MIDI (`.mid`) export** for DAWs, native `MediaCodec` `.m4a` export |
 | **Video** | Built-in **Wan2.2-TI2V-5B-Turbo** + community **MiniMax-H3 (pi-H3 2/4-step AV)**, **Wan2.2-5B**, and **Wan2.1-1.3B** GGUF DiT weights | Unified 16KB-aligned `libsd_jni.so` (`SD_WEBM=ON`, `pi-Flow` scheduler, **universal `--mmap` + disk weight streaming** with 12 GB / 16 GB RAM budgets, `diffusion=GPUOpenCL, te=CPU, vae=CPU` in `:engine` process) | Text-to-video, first-frame / reference-image video (`FL2VA` / `Ref2VA`), joint audio+video (24 fps WebM), native `MediaCodec` H.264/AAC `.mp4` sharing, VAE tiling |
+| **Voice (TTS)** | Built-in **Ming-3.0-tts 0.5B** (MIT, 44.1 kHz, Q8_0 1.62 GB) + downloadable **MOSS-TTS-Nano 100M** (184 MB), **Breeze TTS 2**, **VoxCPM2**, **Qwen3-TTS 12Hz**, and **Phonon 31M (EN, 81 MB)** single-file GGUFs | Unified 16KB-aligned `libyue2_jni.so` ([audio.cpp](https://github.com/0xShug0/audio.cpp), `armv8.2-a+dotprod` CPU + **Vulkan GPU** in `:engine` process, zero `espeak-ng`/Python deps) | Offline text-to-speech, **zero-shot voice cloning** (WAV/MP3/M4A auto-decoded via `MediaCodec`), **natural-language voice design**, 14 paralinguistic vocal tags, emotion/speed/Cantonese/Sichuanese controls, **1-tap Chat read-aloud**, and `.wav` / `.m4a` export |
 
 ---
 
@@ -85,7 +86,7 @@ Every screenshot, animation, image, and video clip below was captured live on a 
   <img src="docs/assets/showcase/ui-dark-en.png" width="19%" alt="Dark Mode Settings and 14 Languages" />
 </p>
 
-- **Live Multi-Modality Leaderboards (`Reference`)**: pulls live public rankings from [Artificial Analysis](https://artificialanalysis.ai/) across all 5 modalities (`Open Weights LLMs`, `Decision Index v2.1`, `Image T2I`, `Video T2V`, `Music Vocals / Instrumental`), plus [Jev Decision Index](https://huggingface.co/spaces/multimodalart/jev-decision-index) and [Hugging Face Open LLM Leaderboard (≤10B)](https://huggingface.co/spaces/open-llm-leaderboard/open_llm_leaderboard) — with transparent source attribution, local disk caching, offline curated fallback, real-time device RAM suitability checks, and 1-tap Hugging Face discovery.
+- **Live Multi-Modality Leaderboards (`Reference`)**: pulls live public rankings from [Artificial Analysis](https://artificialanalysis.ai/) across all 6 modalities (`Open Weights LLMs`, `Decision Index v2.1`, `Image T2I`, `Video T2V`, `Music Vocals / Instrumental`, `Text-to-Speech Controlled / Provider Voice`), plus [Jev Decision Index](https://huggingface.co/spaces/multimodalart/jev-decision-index) and [Hugging Face Open LLM Leaderboard (≤10B)](https://huggingface.co/spaces/open-llm-leaderboard/open_llm_leaderboard) — with transparent source attribution, local disk caching, offline curated fallback, real-time device RAM suitability checks, and 1-tap Hugging Face discovery.
 - **Hugging Face & `hf-mirror` Model Hub**: switch seamlessly between `https://huggingface.co`, `https://hf-mirror.com` (default for China locales), or any custom HTTPS mirror, with optional gated-repo Access Token and latency test. Multi-GB weights download in the background via `ModelDownloadService` with HTTP `Range` resume, strict `Content-Range` validation, and SHA-256 / LFS OID verification.
 - **Shared Model Storage, Zero-Copy Mounting & Native Sharing**: stays zero-permission in app-private storage by default, or switch to `/sdcard/Download/OmniPocket/models` / a custom directory (survives uninstall) and **zero-copy mount** shared external model folders (e.g. IRIDIS, Nightmare, Local Dream) with automatic sibling `mmproj` pairing; also supports SAF local import, on-device RAG, document summary, and native sharing as `.mp4` (H.264/AAC), `.m4a`, `.abc`, Standard MIDI (`.mid`), Markdown, or PDF.
 - **Clean 16KB-Aligned Native Architecture & Android 16 Live Updates**: all native runtimes are packaged as 16 KB ELF-aligned JNI shared libraries with zero shell/subprocess execution, isolated inside a private `:engine` worker process, R8-shrunk (~41 MB APK), signed with APK Signature Schemes v1 + v2 + v3, with background keep-alive notifications that upgrade to Android 16+ Live Updates.
@@ -113,7 +114,7 @@ Requirements: JDK 17+, Android SDK 35, Android NDK `28.2.13676358`, CMake, Ninja
 git submodule update --init --depth 1 third_party/stable-diffusion.cpp third_party/llama.cpp
 git -C third_party/stable-diffusion.cpp submodule update --init --depth 1 ggml thirdparty/libwebp thirdparty/libwebm
 
-# Build unified stable-diffusion.cpp (Wan2.2 + MOSS + generic SD) and audio.cpp (YuE2 / ACE-Step / HeartMuLa / Stable Audio)
+# Build unified stable-diffusion.cpp (Wan2.2 + MOSS + generic SD) and audio.cpp (Music + TTS)
 ANDROID_HOME=<sdk> JOBS=4 bash scripts/build_sd_android.sh
 ANDROID_HOME=<sdk> JOBS=4 bash scripts/build_yue2_android.sh
 
@@ -169,7 +170,7 @@ bash scripts/test_decision_host.sh
 - [MOSS-Image](https://github.com/OpenMOSS/MOSS-Image) — Apache-2.0
 - [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) & [ggml](https://github.com/leejet/ggml) — MIT (`95ff7623` + `patches/sd-opencl-conv3d-bias.patch` + `patches/sd-piflow-h3.patch` for [pi-Flow / pi-H3](https://github.com/Lakonik/ComfyUI-piFlow))
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) — MIT (`6d8a8886` + `patches/llama-elephant-decision.patch`) & [Arm KleidiAI](https://github.com/ARM-software/kleidiai) — Apache-2.0 (`v1.32.0`)
-- [audio.cpp](https://github.com/0xShug0/audio.cpp) — Apache-2.0 (`3a0dd44`); [YuE2](https://github.com/multimodal-art-projection/YuE) weights — CC-BY-NC-4.0
+- [audio.cpp](https://github.com/0xShug0/audio.cpp) — Apache-2.0 (`3a0dd44`); [Ming-3.0-tts](https://github.com/inclusionAI/Ming-3.0-tts) weights — MIT; [YuE2](https://github.com/multimodal-art-projection/YuE) weights — CC-BY-NC-4.0
 - [Elephant-1](https://huggingface.co/baselabs/elephant-1) — MIT; [OneJev](https://github.com/OmniJev/OneJev) protocol — Apache-2.0
 - [Haze](https://github.com/chrisbanes/haze) — Apache-2.0
 - **Omni Pocket** application code — **Apache-2.0**
