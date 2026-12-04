@@ -84,6 +84,7 @@ fun AppDomain.localizedTitle(): String = when (this) {
     AppDomain.ImageStudio -> tr(R.string.nav_image)
     AppDomain.MusicStudio -> tr(R.string.nav_music)
     AppDomain.VideoStudio -> tr(R.string.nav_video)
+    AppDomain.VoiceStudio -> tr(R.string.nav_voice)
 }
 
 @Composable
@@ -130,6 +131,7 @@ fun HubSearchCategory.localizedLabel(): String = when (this) {
     HubSearchCategory.SdImage -> tr(R.string.nav_image)
     HubSearchCategory.VideoWan -> tr(R.string.nav_video)
     HubSearchCategory.MusicAudio -> tr(R.string.nav_music)
+    HubSearchCategory.SpeechTts -> tr(R.string.models_cat_speech)
     HubSearchCategory.Embedding -> tr(R.string.models_cat_embedding)
 }
 
@@ -141,6 +143,7 @@ fun HubSearchCategory.localizedHint(): String = when (this) {
     HubSearchCategory.SdImage -> tr(R.string.models_hint_image)
     HubSearchCategory.VideoWan -> tr(R.string.models_hint_video)
     HubSearchCategory.MusicAudio -> tr(R.string.models_hint_music)
+    HubSearchCategory.SpeechTts -> tr(R.string.models_hint_speech)
     HubSearchCategory.Embedding -> tr(R.string.models_hint_embedding)
 }
 
@@ -152,6 +155,7 @@ fun HubSearchCategory.localizedEmptyMessage(): String = when (this) {
     HubSearchCategory.SdImage -> tr(R.string.hub_empty_image)
     HubSearchCategory.VideoWan -> tr(R.string.hub_empty_video)
     HubSearchCategory.MusicAudio -> tr(R.string.hub_empty_music)
+    HubSearchCategory.SpeechTts -> tr(R.string.hub_empty_speech)
     HubSearchCategory.Embedding -> tr(R.string.hub_empty_embedding)
 }
 
@@ -163,6 +167,7 @@ fun HubModelType.localizedLabel(): String = when (this) {
     HubModelType.SdImage -> tr(R.string.nav_image)
     HubModelType.VideoWan -> tr(R.string.nav_video)
     HubModelType.MusicAudio -> tr(R.string.nav_music)
+    HubModelType.SpeechTts -> tr(R.string.models_cat_speech)
     HubModelType.Embedding -> tr(R.string.models_cat_embedding)
 }
 
@@ -173,6 +178,7 @@ fun BenchmarkModality.localizedLabel(): String = when (this) {
     BenchmarkModality.Image -> tr(R.string.nav_image)
     BenchmarkModality.Music -> tr(R.string.nav_music)
     BenchmarkModality.Video -> tr(R.string.nav_video)
+    BenchmarkModality.Speech -> tr(R.string.nav_voice)
 }
 
 @Composable
@@ -238,6 +244,7 @@ fun HfRepoOption.localizedCompanionSummary(): String? = when (companionNoteKey) 
     HubCompanionNote.MiniMaxH3PiShared -> tr(R.string.hub_comp_minimax_h3)
     HubCompanionNote.Yue2Sidecars -> tr(R.string.hub_comp_yue2, companionNoteArg.orEmpty())
     HubCompanionNote.SelfContainedAudioGguf -> tr(R.string.hub_comp_audio_single)
+    HubCompanionNote.PhononDefaultVoice -> tr(R.string.hub_comp_phonon_voice, companionNoteArg ?: "default-voice.safetensors")
     HubCompanionNote.DecisionBlockBidir -> tr(R.string.hub_comp_dec_bidir)
     HubCompanionNote.DecisionCausal -> tr(R.string.hub_comp_dec_causal)
     null -> companionSummary
@@ -298,6 +305,9 @@ fun HfRepoSummary.localizedSummary(): String {
         "curated_wan21_offgrid" -> R.string.curated_wan21_offgrid
         "curated_audiocpp" -> R.string.curated_audiocpp
         "curated_yue2" -> R.string.curated_yue2
+        "curated_ming3_tts" -> R.string.curated_ming3_tts
+        "curated_audiocpp_tts" -> R.string.curated_audiocpp_tts
+        "curated_phonon_31m" -> R.string.curated_phonon_31m
         "curated_bge_small_zh" -> R.string.curated_bge_small_zh
         "curated_qwen3_emb_06b" -> R.string.curated_qwen3_emb_06b
         else -> null
@@ -342,6 +352,12 @@ fun ModelBenchmarkEntry.localizedStrengths(): String {
         "minimax-h3-pih3" -> R.string.bench_str_minimax_h3
         "wan2.2-ti2v-5b" -> R.string.bench_str_wan22
         "wan2.1-t2v-1.3b" -> R.string.bench_str_wan21
+        "ming-3.0-tts-0.5b" -> R.string.bench_str_ming3_tts
+        "breeze-tts-2" -> R.string.bench_str_breeze_tts2
+        "gradium-phonon-31m" -> R.string.bench_str_phonon31m
+        "moss-tts-nano-100m" -> R.string.bench_str_moss_nano
+        "voxcpm2" -> R.string.bench_str_voxcpm2
+        "qwen3-tts-12hz" -> R.string.bench_str_qwen3_tts
         else -> null
     }
     return if (resId != null) tr(resId) else strengths

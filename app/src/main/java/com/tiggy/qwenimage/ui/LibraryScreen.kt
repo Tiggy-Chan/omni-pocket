@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.AlertDialog
@@ -61,12 +62,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.annotation.StringRes
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tiggy.qwenimage.QwenUiState
 import com.tiggy.qwenimage.QwenViewModel
 import com.tiggy.qwenimage.R
+import com.tiggy.qwenimage.SpeechViewModel
 import com.tiggy.qwenimage.data.AppDomain
 import com.tiggy.qwenimage.data.GenerationJob
 import com.tiggy.qwenimage.data.MusicTrack
+import com.tiggy.qwenimage.data.SpeechClip
 import com.tiggy.qwenimage.data.VideoItem
 import com.tiggy.qwenimage.engine.MediaExportBridge
 import kotlinx.coroutines.launch
@@ -75,26 +79,30 @@ import java.io.File
 private enum class LibraryTab(@StringRes val labelRes: Int) {
     Images(R.string.nav_image),
     Music(R.string.nav_music),
-    Videos(R.string.nav_video)
+    Videos(R.string.nav_video),
+    Voice(R.string.nav_voice)
 }
 
 private data class MenuAction(val label: String, val danger: Boolean = false, val onClick: () -> Unit)
 
-/** The work directory: finished images, tracks and videos, nothing else. */
+/** The work directory: finished images, tracks, videos, and speech clips. */
 @Composable
 fun LibraryScreen(
     state: QwenUiState,
     viewModel: QwenViewModel,
+    speechViewModel: SpeechViewModel,
     onMenu: (() -> Unit)?,
     onPreview: (String) -> Unit,
     onOpenWorkspace: (AppDomain) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val speechState by speechViewModel.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(LibraryTab.Images) }
     var deleteImage by remember { mutableStateOf<GenerationJob?>(null) }
     var deleteTrack by remember { mutableStateOf<MusicTrack?>(null) }
     var deleteVideo by remember { mutableStateOf<VideoItem?>(null) }
+    var deleteClip by remember { mutableStateOf<SpeechClip?>(null) }
 
     val images = remember(state.jobs) {
         state.jobs
@@ -108,6 +116,8 @@ fun LibraryScreen(
     val noImagesText = tr(R.string.library_no_images)
     val noMusicText = tr(R.string.library_no_music)
     val noVideosText = tr(R.string.library_no_videos)
+    val noVoiceText = tr(R.string.library_no_voice)
+    val shareVoiceTitle = tr(R.string.voice_share_title)
     val imageFallbackLabel = tr(R.string.nav_image)
     val videoFallbackLabel = tr(R.string.nav_video)
     val continueEditLabel = tr(R.string.common_continue_edit)
@@ -233,6 +243,26 @@ fun LibraryScreen(
                             }
                         }
                     }
+
+                    LibraryTab.Voice -> LibraryGrid(1, padding, tab, { tab = it }, rowSpacing = 0.dp) {
+                        if (speechState.clips.isEmpty()) {
+                            emptyItem(Icons.Outlined.RecordVoiceOver, noVoiceText)
+                        } else {
+                            items(speechState.clips, key = { it.id }) { clip ->
+                                SpeechLibraryRow(
+                                    clip = clip,
+                                    playing = speechState.isPlaying && speechState.nowPlayingClip?.id == clip.id,
+                                    onPlay = { speechViewModel.playClip(clip) },
+                                    onShare = {
+                                        runCatching {
+                                            shareMediaFile(context, File(clip.audioPath), audioMimeType(clip.audioPath), shareVoiceTitle)
+                                        }
+                                    },
+                                    onDelete = { deleteClip = clip }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -253,6 +283,11 @@ fun LibraryScreen(
         ConfirmDeleteDialog(tr(R.string.library_delete_video_title), tr(R.string.library_delete_file_body),
             onConfirm = { viewModel.deleteVideo(video); deleteVideo = null },
             onDismiss = { deleteVideo = null })
+    }
+    deleteClip?.let { clip ->
+        ConfirmDeleteDialog(tr(R.string.voice_delete_title), clip.text.take(80),
+            onConfirm = { speechViewModel.deleteClip(clip); deleteClip = null },
+            onDismiss = { deleteClip = null })
     }
 }
 
@@ -382,6 +417,46 @@ private fun TrackRow(
                     Icon(Icons.Outlined.DeleteOutline, "$deleteLabel $displayTitle", tint = OmniColors.Muted,
                         modifier = Modifier.size(20.dp))
                 }
+            }
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line)
+    }
+}
+
+@Composable
+private fun SpeechLibraryRow(
+    clip: SpeechClip,
+    playing: Boolean,
+    onPlay: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val pauseLabel = tr(R.string.common_pause)
+    val playLabel = tr(R.string.common_play)
+    val shareLabel = tr(R.string.common_share)
+    val deleteLabel = tr(R.string.common_delete)
+    val detail = buildList {
+        add(clip.modelLabel)
+        if (clip.durationSec > 0f) add(formatMediaDuration(clip.durationSec))
+        if (clip.voiceSummary.isNotBlank()) add(clip.voiceSummary)
+    }.joinToString(" · ")
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPlay, modifier = Modifier.size(48.dp)) {
+                Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    if (playing) pauseLabel else playLabel, tint = OmniColors.Accent)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(clip.text, color = OmniColors.Ink, style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, color = OmniColors.Dim, style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = onShare, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.Share, shareLabel, tint = OmniColors.Muted, modifier = Modifier.size(20.dp))
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.DeleteOutline, deleteLabel, tint = OmniColors.Muted, modifier = Modifier.size(20.dp))
             }
         }
         HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line)

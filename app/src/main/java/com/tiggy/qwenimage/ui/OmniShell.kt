@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AlertDialog
@@ -80,6 +81,7 @@ fun AppDomain.icon(): ImageVector = when (this) {
     AppDomain.ImageStudio -> Icons.Outlined.Image
     AppDomain.MusicStudio -> Icons.Outlined.MusicNote
     AppDomain.VideoStudio -> Icons.Outlined.Videocam
+    AppDomain.VoiceStudio -> Icons.Outlined.RecordVoiceOver
 }
 
 /**

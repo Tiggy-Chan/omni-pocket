@@ -46,6 +46,9 @@ class MainActivity : ComponentActivity() {
     private val kbViewModel: KnowledgeBaseViewModel by viewModels {
         appFactory { KnowledgeBaseViewModel(application, inferenceCoordinator) }
     }
+    private val speechViewModel: SpeechViewModel by viewModels {
+        appFactory { SpeechViewModel(application, inferenceCoordinator) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,7 +67,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Surface(modifier = Modifier.fillMaxSize(), color = OmniColors.Background) {
-                        QwenApp(viewModel, llmViewModel, decisionViewModel, hubViewModel, kbViewModel)
+                        QwenApp(viewModel, llmViewModel, decisionViewModel, hubViewModel, kbViewModel, speechViewModel)
                     }
                 }
             }

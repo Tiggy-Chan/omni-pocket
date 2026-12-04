@@ -57,6 +57,7 @@ import com.tiggy.qwenimage.ModelHubViewModel
 import com.tiggy.qwenimage.QwenUiState
 import com.tiggy.qwenimage.QwenViewModel
 import com.tiggy.qwenimage.R
+import com.tiggy.qwenimage.SpeechViewModel
 import com.tiggy.qwenimage.data.AppLanguage
 import com.tiggy.qwenimage.data.AppLanguageManager
 import com.tiggy.qwenimage.data.CoTMode
@@ -69,7 +70,7 @@ import com.tiggy.qwenimage.engine.ThermalPowerProfile
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private enum class SettingsTab { General, Chat, Decision, Image, Video, Music }
+private enum class SettingsTab { General, Chat, Decision, Image, Video, Music, Voice }
 
 private val ContextWindowPresets = listOf(2048, 4096, 8192, 16384, 32768, 65536)
 private val MaxNewTokenPresets = listOf(512, 1024, 2048, 4096, 8192)
@@ -100,6 +101,7 @@ fun SettingsPage(
     llmViewModel: LlmViewModel,
     decisionViewModel: DecisionViewModel,
     hubViewModel: ModelHubViewModel,
+    speechViewModel: SpeechViewModel,
     onMenu: (() -> Unit)?
 ) {
     val context = LocalContext.current
@@ -108,6 +110,7 @@ fun SettingsPage(
     val llmState by llmViewModel.state.collectAsStateWithLifecycle()
     val decisionState by decisionViewModel.state.collectAsStateWithLifecycle()
     val hubState by hubViewModel.state.collectAsStateWithLifecycle()
+    val speechState by speechViewModel.state.collectAsStateWithLifecycle()
     val appLanguage = LocalAppLanguage.current
     var activeTab by rememberSaveable { mutableStateOf(SettingsTab.General) }
     var showMirrorSheet by remember { mutableStateOf(false) }
@@ -180,6 +183,7 @@ fun SettingsPage(
                             SettingsTab.Image -> tr(R.string.nav_image)
                             SettingsTab.Video -> tr(R.string.nav_video)
                             SettingsTab.Music -> tr(R.string.nav_music)
+                            SettingsTab.Voice -> tr(R.string.nav_voice)
                         }
                         ComposerChip(
                             label = label,
@@ -698,6 +702,44 @@ fun SettingsPage(
                                 }
                             }
                         }
+
+                        SettingsTab.Voice -> {
+                            item(key = "voice-settings") {
+                                val sp = speechState.settings
+                                SectionLabel(tr(R.string.nav_voice))
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    SettingRow(
+                                        title = tr(R.string.settings_music_threads),
+                                        detail = tr(R.string.settings_music_threads_detail, sp.threads)
+                                    )
+                                    Slider(
+                                        value = sp.threads.toFloat(),
+                                        onValueChange = { speechViewModel.setThreads(it.roundToInt()) },
+                                        valueRange = 2f..8f,
+                                        steps = 5
+                                    )
+                                    SettingRow(
+                                        title = tr(R.string.voice_guidance_scale),
+                                        detail = String.format(Locale.US, "%.1f", sp.guidanceScale)
+                                    )
+                                    Slider(
+                                        value = sp.guidanceScale,
+                                        onValueChange = { speechViewModel.setGuidanceScale((it * 10f).roundToInt() / 10f) },
+                                        valueRange = 0.5f..4.0f
+                                    )
+                                    SettingRow(
+                                        title = tr(R.string.voice_vulkan_title),
+                                        detail = tr(R.string.voice_vulkan_desc),
+                                        trailing = {
+                                            Switch(
+                                                checked = sp.useVulkan,
+                                                onCheckedChange = speechViewModel::setUseVulkan
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -716,6 +758,7 @@ fun SettingsPage(
                 viewModel.refreshAllModelStatuses()
                 llmViewModel.refreshModels()
                 decisionViewModel.refreshModel()
+                speechViewModel.refreshBuiltInStatus()
             },
             onDismiss = { showStorageSheet = false }
         )

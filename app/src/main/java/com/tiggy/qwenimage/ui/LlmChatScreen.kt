@@ -37,6 +37,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -86,6 +88,7 @@ import com.tiggy.qwenimage.LlmUiState
 import com.tiggy.qwenimage.LlmUsage
 import com.tiggy.qwenimage.LlmViewModel
 import com.tiggy.qwenimage.R
+import com.tiggy.qwenimage.SpeechViewModel
 import com.tiggy.qwenimage.data.ExtractedDocument
 import com.tiggy.qwenimage.data.KnowledgeBaseSummary
 import com.tiggy.qwenimage.data.LlmCitation
@@ -103,12 +106,14 @@ import java.util.Locale
 fun LlmChatScreen(
     viewModel: LlmViewModel,
     kbViewModel: KnowledgeBaseViewModel,
+    speechViewModel: SpeechViewModel? = null,
     onMenu: (() -> Unit)?,
     onModels: () -> Unit,
     onManageKnowledgeBases: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val kbState by kbViewModel.state.collectAsStateWithLifecycle()
+    val speechState = speechViewModel?.state?.collectAsStateWithLifecycle()?.value
     var picking by remember { mutableStateOf(false) }
     var pickingKb by remember { mutableStateOf(false) }
     var editingSystemPrompt by remember { mutableStateOf(false) }
@@ -362,12 +367,35 @@ fun LlmChatScreen(
             )
         }
     ) { padding ->
-        Transcript(state, padding, onModels, onRegenerate = viewModel::regenerateLast)
+        val readAloudNeedModel = tr(R.string.chat_read_aloud_need_model)
+        Transcript(
+            state = state,
+            padding = padding,
+            onModels = onModels,
+            onRegenerate = viewModel::regenerateLast,
+            activeReadAloudId = speechState?.chatReadAloudMessageId,
+            readAloudSynthesizing = speechState?.running == true,
+            readAloudPlaying = speechState?.isPlaying == true,
+            onReadAloud = if (speechViewModel != null) { msg ->
+                speechViewModel.speakChatMessage(msg.id, msg.content) {
+                    Toast.makeText(context, readAloudNeedModel, Toast.LENGTH_SHORT).show()
+                }
+            } else null
+        )
     }
 }
 
 @Composable
-private fun Transcript(state: LlmUiState, padding: PaddingValues, onModels: () -> Unit, onRegenerate: () -> Unit) {
+private fun Transcript(
+    state: LlmUiState,
+    padding: PaddingValues,
+    onModels: () -> Unit,
+    onRegenerate: () -> Unit,
+    activeReadAloudId: String? = null,
+    readAloudSynthesizing: Boolean = false,
+    readAloudPlaying: Boolean = false,
+    onReadAloud: ((LlmMessage) -> Unit)? = null
+) {
     val listState = rememberLazyListState()
     val conversation = state.conversation
     val messages = conversation?.messages.orEmpty()
@@ -412,7 +440,10 @@ private fun Transcript(state: LlmUiState, padding: PaddingValues, onModels: () -
                         message = message,
                         usage = if (isLast && !state.busy) state.usage else null,
                         canRegenerate = isLast && !state.busy && message.role == "assistant",
-                        onRegenerate = onRegenerate
+                        onRegenerate = onRegenerate,
+                        readAloudBusy = activeReadAloudId == message.id && readAloudSynthesizing,
+                        readAloudPlaying = activeReadAloudId == message.id && readAloudPlaying,
+                        onReadAloud = if (onReadAloud != null && !state.busy && message.role == "assistant") ({ onReadAloud(message) }) else null
                     )
                 }
             }
@@ -425,7 +456,10 @@ private fun MessageItem(
     message: LlmMessage,
     usage: LlmUsage?,
     canRegenerate: Boolean = false,
-    onRegenerate: () -> Unit = {}
+    onRegenerate: () -> Unit = {},
+    readAloudBusy: Boolean = false,
+    readAloudPlaying: Boolean = false,
+    onReadAloud: (() -> Unit)? = null
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val copiedToast = tr(R.string.common_copied)
@@ -511,6 +545,15 @@ private fun MessageItem(
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(Icons.Outlined.ContentCopy, copyLabel, tint = OmniColors.Dim, modifier = Modifier.size(17.dp))
+                    }
+                    if (onReadAloud != null) {
+                        IconButton(onClick = onReadAloud, modifier = Modifier.size(40.dp)) {
+                            when {
+                                readAloudBusy -> CircularProgressIndicator(Modifier.size(16.dp), color = OmniColors.Accent, strokeWidth = 1.8.dp)
+                                readAloudPlaying -> Icon(Icons.Outlined.Stop, tr(R.string.chat_stop_read_aloud), tint = OmniColors.Accent, modifier = Modifier.size(18.dp))
+                                else -> Icon(Icons.AutoMirrored.Outlined.VolumeUp, tr(R.string.chat_read_aloud), tint = OmniColors.Dim, modifier = Modifier.size(18.dp))
+                            }
+                        }
                     }
                 }
                 if (canRegenerate) {

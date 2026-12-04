@@ -90,6 +90,7 @@ import com.tiggy.qwenimage.ModelHubViewModel
 import com.tiggy.qwenimage.QwenUiState
 import com.tiggy.qwenimage.QwenViewModel
 import com.tiggy.qwenimage.R
+import com.tiggy.qwenimage.SpeechViewModel
 import com.tiggy.qwenimage.data.ActiveDownloadState
 import com.tiggy.qwenimage.data.BenchmarkModality
 import com.tiggy.qwenimage.data.DeviceFitLevel
@@ -110,6 +111,7 @@ import com.tiggy.qwenimage.data.LiveLeaderboardClient
 import com.tiggy.qwenimage.data.LiveLeaderboardEntry
 import com.tiggy.qwenimage.data.LiveLeaderboardSnapshot
 import com.tiggy.qwenimage.data.LiveMusicTrack
+import com.tiggy.qwenimage.data.LiveSpeechTrack
 import com.tiggy.qwenimage.data.LlmModelStatus
 import com.tiggy.qwenimage.data.LocalImportKind
 import com.tiggy.qwenimage.data.LocalModelImporter
@@ -135,6 +137,7 @@ private enum class LocalModelFilter(@StringRes val labelRes: Int) {
     Image(R.string.nav_image),
     Music(R.string.nav_music),
     Video(R.string.nav_video),
+    Voice(R.string.nav_voice),
     Embedding(R.string.models_cat_embedding)
 }
 
@@ -150,7 +153,8 @@ private enum class BuiltInDeleteTarget(val label: String) {
     Qwen("Qwen-Image"),
     Moss("MOSS-Image"),
     Yue2("YuE2-3B"),
-    Wan("Wan2.2")
+    Wan("Wan2.2"),
+    MingTts("Ming-3.0-tts 0.5B")
 }
 
 private fun HubModelType.matchesFilter(filter: LocalModelFilter): Boolean = when (filter) {
@@ -160,6 +164,7 @@ private fun HubModelType.matchesFilter(filter: LocalModelFilter): Boolean = when
     LocalModelFilter.Image -> this == HubModelType.SdImage
     LocalModelFilter.Music -> this == HubModelType.MusicAudio
     LocalModelFilter.Video -> this == HubModelType.VideoWan
+    LocalModelFilter.Voice -> this == HubModelType.SpeechTts
     LocalModelFilter.Embedding -> this == HubModelType.Embedding
 }
 
@@ -174,7 +179,7 @@ private fun availableReferenceSources(modality: BenchmarkModality): List<Referen
         ReferenceSourceTab.JevDecisionIndex,
         ReferenceSourceTab.OnDeviceGuide
     )
-    BenchmarkModality.Image, BenchmarkModality.Music, BenchmarkModality.Video -> listOf(
+    BenchmarkModality.Image, BenchmarkModality.Music, BenchmarkModality.Video, BenchmarkModality.Speech -> listOf(
         ReferenceSourceTab.ArtificialAnalysis,
         ReferenceSourceTab.OnDeviceGuide
     )
@@ -188,6 +193,7 @@ fun ModelsPage(
     llmViewModel: LlmViewModel,
     decisionViewModel: DecisionViewModel,
     hubViewModel: ModelHubViewModel,
+    speechViewModel: SpeechViewModel,
     onMenu: (() -> Unit)?,
     onUseHubModel: (InstalledHubModel) -> Unit
 ) {
@@ -198,6 +204,7 @@ fun ModelsPage(
     val llmState by llmViewModel.state.collectAsStateWithLifecycle()
     val decisionState by decisionViewModel.state.collectAsStateWithLifecycle()
     val hubState by hubViewModel.state.collectAsStateWithLifecycle()
+    val speechState by speechViewModel.state.collectAsStateWithLifecycle()
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -222,6 +229,7 @@ fun ModelsPage(
     var refSource by rememberSaveable { mutableStateOf(ReferenceSourceTab.ArtificialAnalysis) }
     var chatTier by rememberSaveable { mutableStateOf(LiveChatTier.Tiny) }
     var musicTrack by rememberSaveable { mutableStateOf(LiveMusicTrack.Vocals) }
+    var speechTrack by rememberSaveable { mutableStateOf(LiveSpeechTrack.ControlledVoice) }
     var openWeightsOnly by rememberSaveable { mutableStateOf(false) }
 
     var deleteChat by remember { mutableStateOf<LlmModelStatus?>(null) }
@@ -274,11 +282,12 @@ fun ModelsPage(
         viewModel.refreshAllModelStatuses()
         llmViewModel.refreshModels()
         decisionViewModel.refreshModel()
+        speechViewModel.refreshBuiltInStatus()
         hubViewModel.refreshStorage()
     }
 
     // Automatically load the active live leaderboard when Reference tab is visible.
-    LaunchedEffect(tab, activeRefSource, benchmarkModality, chatTier, musicTrack) {
+    LaunchedEffect(tab, activeRefSource, benchmarkModality, chatTier, musicTrack, speechTrack) {
         if (tab == ModelsPageTab.Reference && activeRefSource != ReferenceSourceTab.OnDeviceGuide) {
             val liveSource = when (activeRefSource) {
                 ReferenceSourceTab.ArtificialAnalysis -> LiveBoardSource.ArtificialAnalysis
@@ -290,7 +299,8 @@ fun ModelsPage(
                 source = liveSource,
                 modality = benchmarkModality,
                 chatTier = chatTier,
-                musicTrack = musicTrack
+                musicTrack = musicTrack,
+                speechTrack = speechTrack
             )
         }
     }
@@ -298,7 +308,7 @@ fun ModelsPage(
     val downloads = hubState.downloads
     val modelTask = state.modelTask
     val modelBusy = modelTask.running
-    val hubDeleteBusy = llmState.busy || decisionState.busy || state.activeTask != null
+    val hubDeleteBusy = llmState.busy || decisionState.busy || speechState.running || state.activeTask != null
     val activeModelBackend = state.activeTask?.takeIf { it.domain == com.tiggy.qwenimage.data.TaskDomain.Model }?.backend
     val mossTaskActive = activeModelBackend == GenerationBackend.LocalMoss
     val yue2TaskActive = activeModelBackend == GenerationBackend.LocalYue2
@@ -454,6 +464,7 @@ fun ModelsPage(
                                                                 BenchmarkModality.Image -> LocalModelFilter.Image
                                                                 BenchmarkModality.Music -> LocalModelFilter.Music
                                                                 BenchmarkModality.Video -> LocalModelFilter.Video
+                                                                BenchmarkModality.Speech -> LocalModelFilter.Voice
                                                                 null -> LocalModelFilter.All
                                                             }
                                                         }
@@ -826,6 +837,48 @@ fun ModelsPage(
                                 )
                             }
                         }
+
+                        if (localFilter == LocalModelFilter.All || localFilter == LocalModelFilter.Voice) {
+                            item(key = "voice-label") { SectionLabel(tr(R.string.models_sec_voice_builtin), Modifier.padding(top = 16.dp)) }
+                            item(key = "ming3-tts") {
+                                val mingStatus = speechState.builtInModelStatus
+                                val dlId = "builtin:ming3_tts"
+                                val queued = downloads.isPendingOrActive(dlId)
+                                val ready = mingStatus?.ready == true
+                                val mingBusy = speechState.busyModelAction || speechState.running
+                                ModelRow(
+                                    name = "Ming-3.0-tts 0.5B (Q8_0)",
+                                    status = mingStatus?.localizedStatus() ?: "~1.6 GB",
+                                    ready = ready,
+                                    trailing = {
+                                        when {
+                                            queued -> ModelButton(tr(R.string.common_cancel), { hubViewModel.cancelQueuedDownload(dlId) })
+                                            ready -> {
+                                                if (mingStatus?.verified != true) {
+                                                    ModelButton(tr(R.string.common_verify), speechViewModel::verifyBuiltInModel, enabled = !mingBusy)
+                                                }
+                                                ModelButton(tr(R.string.common_delete), { deleteBuiltIn = BuiltInDeleteTarget.MingTts }, enabled = !mingBusy, danger = true)
+                                            }
+                                            else -> ModelButton(tr(R.string.common_download), {
+                                                requestNotificationPermissionIfNeeded()
+                                                speechViewModel.downloadBuiltInModel()
+                                            })
+                                        }
+                                    },
+                                    below = {
+                                        speechState.modelProgressMessage?.let { msg ->
+                                            Text(msg, color = OmniColors.Accent, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 4.dp))
+                                        }
+                                        Text(
+                                            tr(R.string.models_ming_note),
+                                            color = OmniColors.Dim,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(bottom = 8.dp)
+                                        )
+                                    }
+                                )
+                            }
+                        }
                     }
 
                     ModelsPageTab.Discover -> {
@@ -947,7 +1000,7 @@ fun ModelsPage(
                             ReferenceSourceTab.OnDeviceGuide -> null
                         }
                         val activeBoardId = liveSourceEnum?.let {
-                            LiveLeaderboardClient.boardId(it, benchmarkModality, chatTier, musicTrack)
+                            LiveLeaderboardClient.boardId(it, benchmarkModality, chatTier, musicTrack, speechTrack)
                         }
                         val liveSnap = activeBoardId?.let { hubState.liveBoards[it] }
                         val liveLoading = activeBoardId != null && activeBoardId in hubState.liveLoading
@@ -1008,6 +1061,27 @@ fun ModelsPage(
                                             )
                                         }
                                     }
+                                } else if (activeRefSource == ReferenceSourceTab.ArtificialAnalysis && benchmarkModality == BenchmarkModality.Speech) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(LiveSpeechTrack.entries) { track ->
+                                            val labelRes = when (track) {
+                                                LiveSpeechTrack.ControlledVoice -> R.string.ref_speech_controlled
+                                                LiveSpeechTrack.ProviderVoice -> R.string.ref_speech_provider
+                                            }
+                                            ComposerChip(
+                                                label = localized.getString(labelRes),
+                                                onClick = { speechTrack = track },
+                                                selected = speechTrack == track
+                                            )
+                                        }
+                                        item {
+                                            ComposerChip(
+                                                label = tr(R.string.ref_filter_open_only),
+                                                onClick = { openWeightsOnly = !openWeightsOnly },
+                                                selected = openWeightsOnly
+                                            )
+                                        }
+                                    }
                                 } else if (activeRefSource == ReferenceSourceTab.ArtificialAnalysis &&
                                     (benchmarkModality == BenchmarkModality.Image ||
                                         benchmarkModality == BenchmarkModality.Video ||
@@ -1029,7 +1103,7 @@ fun ModelsPage(
                                     LiveBoardAttributionCard(
                                         source = liveSourceEnum,
                                         sourceUrl = liveSnap?.sourceUrl ?: LiveLeaderboardClient.sourcePageUrl(
-                                            liveSourceEnum, benchmarkModality, chatTier, musicTrack
+                                            liveSourceEnum, benchmarkModality, chatTier, musicTrack, speechTrack
                                         ),
                                         snapshot = liveSnap,
                                         loading = liveLoading,
@@ -1040,6 +1114,7 @@ fun ModelsPage(
                                                 modality = benchmarkModality,
                                                 chatTier = chatTier,
                                                 musicTrack = musicTrack,
+                                                speechTrack = speechTrack,
                                                 forceRefresh = true
                                             )
                                         },
@@ -1079,7 +1154,8 @@ fun ModelsPage(
                                     val showOpenToggle = (activeRefSource == ReferenceSourceTab.ArtificialAnalysis &&
                                         (benchmarkModality == BenchmarkModality.Image ||
                                             benchmarkModality == BenchmarkModality.Video ||
-                                            benchmarkModality == BenchmarkModality.Decision)) ||
+                                            benchmarkModality == BenchmarkModality.Decision ||
+                                            benchmarkModality == BenchmarkModality.Speech)) ||
                                         activeRefSource == ReferenceSourceTab.JevDecisionIndex
                                     val displayed = if (showOpenToggle && openWeightsOnly) {
                                         liveSnap.entries.filter { it.openWeights }
@@ -1164,6 +1240,7 @@ fun ModelsPage(
                 viewModel.refreshAllModelStatuses()
                 llmViewModel.refreshModels()
                 decisionViewModel.refreshModel()
+                speechViewModel.refreshBuiltInStatus()
             },
             onDismiss = { showStorageSheet = false }
         )
@@ -1182,6 +1259,7 @@ fun ModelsPage(
                     viewModel.refreshAllModelStatuses()
                     llmViewModel.refreshModels()
                     decisionViewModel.refreshModel()
+                    speechViewModel.refreshBuiltInStatus()
                 }
                 showLocalImportSheet = false
             },
@@ -1242,6 +1320,7 @@ fun ModelsPage(
                     BuiltInDeleteTarget.Moss -> viewModel.deleteMossModels()
                     BuiltInDeleteTarget.Yue2 -> viewModel.deleteYue2Models()
                     BuiltInDeleteTarget.Wan -> viewModel.deleteWanModels()
+                    BuiltInDeleteTarget.MingTts -> speechViewModel.deleteBuiltInModel()
                 }
                 deleteBuiltIn = null
             },
@@ -1830,7 +1909,8 @@ private fun LocalModelImportSheet(
                             HubModelType.DecisionGguf,
                             HubModelType.SdImage,
                             HubModelType.VideoWan,
-                            HubModelType.MusicAudio
+                            HubModelType.MusicAudio,
+                            HubModelType.SpeechTts
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(choices) { choice ->

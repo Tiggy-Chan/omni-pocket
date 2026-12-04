@@ -58,6 +58,7 @@ import com.tiggy.qwenimage.ModelHubViewModel
 import com.tiggy.qwenimage.QwenUiState
 import com.tiggy.qwenimage.QwenViewModel
 import com.tiggy.qwenimage.R
+import com.tiggy.qwenimage.SpeechViewModel
 import com.tiggy.qwenimage.data.AppDomain
 import com.tiggy.qwenimage.data.AppUpdateManager
 import com.tiggy.qwenimage.data.AppUpdateUiState
@@ -78,11 +79,13 @@ fun QwenApp(
     llmViewModel: LlmViewModel,
     decisionViewModel: DecisionViewModel,
     hubViewModel: ModelHubViewModel,
-    kbViewModel: KnowledgeBaseViewModel
+    kbViewModel: KnowledgeBaseViewModel,
+    speechViewModel: SpeechViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val llmState by llmViewModel.state.collectAsStateWithLifecycle()
     val decisionState by decisionViewModel.state.collectAsStateWithLifecycle()
+    val speechState by speechViewModel.state.collectAsStateWithLifecycle()
     val updateState by AppUpdateManager.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val appVersion = remember(context) { AppUpdateManager.currentAppVersion(context) }
@@ -97,6 +100,7 @@ fun QwenApp(
     val activity = WorkspaceActivity(buildSet {
         if (llmState.phase == LlmPhase.Generating || llmState.phase == LlmPhase.Loading) add(AppDomain.Conversation)
         if (decisionState.busy) add(AppDomain.Decision)
+        if (speechState.running) add(AppDomain.VoiceStudio)
         when (state.activeTask?.domain) {
             TaskDomain.Image -> add(AppDomain.ImageStudio)
             TaskDomain.Music -> add(AppDomain.MusicStudio)
@@ -128,7 +132,7 @@ fun QwenApp(
             )
         }
         val destination = @Composable {
-            Destination(page, state, viewModel, llmViewModel, decisionViewModel, hubViewModel, kbViewModel, openMenu,
+            Destination(page, state, viewModel, llmViewModel, decisionViewModel, hubViewModel, kbViewModel, speechViewModel, openMenu,
                 onPreview = { previewImagePath = it }, onPage = { page = it })
         }
         BackHandler(enabled = !wide && drawer.isOpen) { scope.launch { drawer.close() } }
@@ -300,6 +304,7 @@ private fun Destination(
     decisionViewModel: DecisionViewModel,
     hubViewModel: ModelHubViewModel,
     kbViewModel: KnowledgeBaseViewModel,
+    speechViewModel: SpeechViewModel,
     onMenu: (() -> Unit)?,
     onPreview: (String) -> Unit,
     onPage: (AppPage) -> Unit
@@ -309,6 +314,7 @@ private fun Destination(
             AppDomain.Conversation -> LlmChatScreen(
                 viewModel = llmViewModel,
                 kbViewModel = kbViewModel,
+                speechViewModel = speechViewModel,
                 onMenu = onMenu,
                 onModels = { onPage(AppPage.Models) },
                 onManageKnowledgeBases = { onPage(AppPage.KnowledgeBase) }
@@ -317,6 +323,7 @@ private fun Destination(
             AppDomain.ImageStudio -> ImageWorkspace(state, viewModel, onMenu, onPreview, onModels = { onPage(AppPage.Models) })
             AppDomain.MusicStudio -> MusicWorkspace(state, viewModel, onMenu, onModels = { onPage(AppPage.Models) })
             AppDomain.VideoStudio -> VideoWorkspace(state, viewModel, onMenu, onModels = { onPage(AppPage.Models) })
+            AppDomain.VoiceStudio -> SpeechWorkspace(speechViewModel, onMenu, onModels = { onPage(AppPage.Models) })
         }
         AppPage.KnowledgeBase -> KnowledgeBasePage(
             kbViewModel = kbViewModel,
@@ -328,7 +335,7 @@ private fun Destination(
             },
             onOpenModels = { onPage(AppPage.Models) }
         )
-        AppPage.Library -> LibraryScreen(state, viewModel, onMenu, onPreview,
+        AppPage.Library -> LibraryScreen(state, viewModel, speechViewModel, onMenu, onPreview,
             onOpenWorkspace = { domain -> viewModel.setDomain(domain); onPage(AppPage.Workspace) })
         AppPage.Models -> ModelsPage(
             state = state,
@@ -336,6 +343,7 @@ private fun Destination(
             llmViewModel = llmViewModel,
             decisionViewModel = decisionViewModel,
             hubViewModel = hubViewModel,
+            speechViewModel = speechViewModel,
             onMenu = onMenu,
             onUseHubModel = { model ->
                 when (model.type) {
@@ -364,6 +372,11 @@ private fun Destination(
                         viewModel.setDomain(AppDomain.MusicStudio)
                         onPage(AppPage.Workspace)
                     }
+                    HubModelType.SpeechTts -> {
+                        speechViewModel.selectModel(model.id)
+                        viewModel.setDomain(AppDomain.VoiceStudio)
+                        onPage(AppPage.Workspace)
+                    }
                     HubModelType.Embedding -> {
                         kbViewModel.selectEmbeddingModel(model.id)
                         onPage(AppPage.KnowledgeBase)
@@ -371,7 +384,7 @@ private fun Destination(
                 }
             }
         )
-        AppPage.Settings -> SettingsPage(state, viewModel, llmViewModel, decisionViewModel, hubViewModel, onMenu)
+        AppPage.Settings -> SettingsPage(state, viewModel, llmViewModel, decisionViewModel, hubViewModel, speechViewModel, onMenu)
         AppPage.About -> AboutPage(onMenu)
     }
 }
