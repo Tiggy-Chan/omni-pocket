@@ -30,6 +30,11 @@ data class CustomSdSettings(
     val sampler: String = "euler",
     val vaeTiling: Boolean = true,
     val inputImageUri: Uri? = null,
+    val maskFilePath: String? = null,
+    val controlImageUri: Uri? = null,
+    val controlNetPath: String? = null,
+    val controlStrength: Double = 0.9,
+    val cannyPreprocess: Boolean = true,
     val strength: Double = 0.75
 ) {
     fun validate() {
@@ -149,6 +154,9 @@ class LocalSdImageEngine(
         partialFile.delete()
         var refImageFile: File? = null
         var initImageFile: File? = null
+        var controlImageFile: File? = null
+        val maskImageFile = settings.maskFilePath?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isFile }
+        val controlNetFile = settings.controlNetPath?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isFile }
         val worker = InferenceWorkerClient(context)
         try {
             if (settings.inputImageUri != null) {
@@ -158,6 +166,9 @@ class LocalSdImageEngine(
                 } else {
                     initImageFile = copied
                 }
+            }
+            if (settings.controlImageUri != null && controlNetFile != null) {
+                controlImageFile = copyReferenceImage(settings.controlImageUri, "sd_ctrl_$jobId")
             }
             val effectiveVaeTiling = settings.vaeTiling || useDiskStreaming || (hwRamGb < 14.0 && maxOf(settings.width, settings.height) >= 768)
             val options = SdCliGenericImageOptions(
@@ -176,6 +187,11 @@ class LocalSdImageEngine(
                 vaeFile = vaeFile,
                 refImage = refImageFile,
                 initImage = initImageFile,
+                maskImage = maskImageFile,
+                controlNetFile = controlNetFile,
+                controlImage = controlImageFile,
+                controlStrength = settings.controlStrength,
+                cannyPreprocess = settings.cannyPreprocess,
                 strength = settings.strength,
                 sampler = settings.sampler,
                 vaeTiling = effectiveVaeTiling,
@@ -238,6 +254,7 @@ class LocalSdImageEngine(
             activeWorker = null
             refImageFile?.delete()
             initImageFile?.delete()
+            controlImageFile?.delete()
             partialFile.delete()
             cancelRequested = false
         }

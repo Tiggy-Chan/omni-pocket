@@ -455,6 +455,39 @@ std::string FormatInklingMessages(const LlamaChatMessages& messages, bool enable
     return out.str();
 }
 
+bool IsPaddleOcrTemplate(const std::string& tmpl) {
+    return tmpl.find("<|begin_of_sentence|>") != std::string::npos &&
+           tmpl.find("Assistant: ") != std::string::npos &&
+           tmpl.find("<|IMAGE_PLACEHOLDER|>") != std::string::npos;
+}
+
+std::string FormatPaddleOcrMessages(const LlamaChatMessages& messages, const std::string& mediaMarker) {
+    std::ostringstream out;
+    out << "<|begin_of_sentence|>";
+    for (const auto& [role, content] : messages) {
+        if (role == "system") {
+            if (!content.empty()) out << content << "\n";
+        } else if (role == "user") {
+            std::string body = content;
+            if (!mediaMarker.empty()) {
+                // Remove the newline injected between <__media__> and prompt text so mtmd emits
+                // `<|IMAGE_START|>...<|IMAGE_END|>OCR:\n` exactly as trained.
+                const std::string markerNl = mediaMarker + "\n";
+                size_t p = 0;
+                while ((p = body.find(markerNl, p)) != std::string::npos) {
+                    body.replace(p, markerNl.size(), mediaMarker);
+                    p += mediaMarker.size();
+                }
+            }
+            out << "User: " << body << "\n";
+        } else {
+            out << "Assistant: " << content << "</s>";
+        }
+    }
+    out << "Assistant: ";
+    return out.str();
+}
+
 std::string FallbackFormatMessages(const LlamaChatMessages& messages, const std::string& tmplHint) {
     std::ostringstream out;
     if (tmplHint.find("<start_of_turn>") != std::string::npos) {
@@ -568,6 +601,13 @@ struct LlamaChatSession::Impl {
             mediaMarker = mtmd_default_marker();
 #endif
             return {FormatInklingMessages(messages, enableThinking, mediaMarker), false};
+        }
+        if (IsPaddleOcrTemplate(tmplHint)) {
+            std::string mediaMarker;
+#if defined(OMNI_LLAMA_HAS_MTMD)
+            mediaMarker = mtmd_default_marker();
+#endif
+            return {FormatPaddleOcrMessages(messages, mediaMarker), false};
         }
 
         std::vector<llama_chat_message> chat;

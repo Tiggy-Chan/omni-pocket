@@ -122,7 +122,8 @@ data class QwenUiState(
             AppDomain.ImageStudio -> imageTask
             AppDomain.MusicStudio -> musicTask
             AppDomain.VideoStudio -> videoTask
-            AppDomain.Conversation, AppDomain.Decision, AppDomain.VoiceStudio -> imageTask
+            AppDomain.Conversation, AppDomain.Decision, AppDomain.VoiceStudio,
+            AppDomain.TranscribeStudio, AppDomain.OcrStudio -> imageTask
         }
 
     val isBusy: Boolean get() = currentTask.running
@@ -1383,7 +1384,55 @@ class QwenViewModel(
                 uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
         }
-        updateCustomSdSettings { it.copy(inputImageUri = uri) }
+        updateCustomSdSettings { it.copy(inputImageUri = uri, maskFilePath = if (uri == null) null else it.maskFilePath) }
+    }
+
+    fun setCustomSdMaskFile(maskPath: String?) {
+        updateCustomSdSettings { it.copy(maskFilePath = maskPath) }
+    }
+
+    fun setCustomSdControl(imageUri: Uri?, controlNetPath: String?, strength: Double = 0.9, canny: Boolean = true) {
+        updateCustomSdSettings {
+            it.copy(
+                controlImageUri = imageUri,
+                controlNetPath = controlNetPath,
+                controlStrength = strength.coerceIn(0.05, 2.0),
+                cannyPreprocess = canny
+            )
+        }
+    }
+
+    fun appendEnhancedImageResult(
+        outputFile: File,
+        width: Int,
+        height: Int,
+        promptLabel: String,
+        elapsedMs: Long = 0L
+    ) {
+        val job = GenerationJob(
+            id = "enhance_${System.currentTimeMillis()}",
+            settings = GenerationSettings(
+                prompt = promptLabel,
+                width = width,
+                height = height,
+                steps = 1,
+                seed = 0
+            ),
+            state = "done",
+            progress = 100,
+            outputPath = outputFile.absolutePath,
+            elapsedMs = elapsedMs,
+            createdAt = System.currentTimeMillis(),
+            outputWidth = width,
+            outputHeight = height,
+            backend = ImageGenerationBackend.CustomSd,
+            customModelName = promptLabel
+        )
+        _state.update { s ->
+            val updated = (s.jobs + job).takeLast(60)
+            s.copy(jobs = updated)
+        }
+        persistJobs(_state.value.jobs)
     }
 
     fun selectCustomImageModel(modelId: String) = _state.update { state ->
@@ -1517,7 +1566,8 @@ class QwenViewModel(
             AppDomain.ImageStudio -> TaskDomain.Image
             AppDomain.MusicStudio -> TaskDomain.Music
             AppDomain.VideoStudio -> TaskDomain.Video
-            AppDomain.Conversation, AppDomain.Decision, AppDomain.VoiceStudio -> return@update state.copy(alert = null)
+            AppDomain.Conversation, AppDomain.Decision, AppDomain.VoiceStudio,
+            AppDomain.TranscribeStudio, AppDomain.OcrStudio -> return@update state.copy(alert = null)
         }
         state.copy(
             alert = null,

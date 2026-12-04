@@ -21,6 +21,11 @@ internal data class SdCliGenericImageOptions(
     val vaeFile: File? = null,
     val refImage: File? = null,
     val initImage: File? = null,
+    val maskImage: File? = null,
+    val controlNetFile: File? = null,
+    val controlImage: File? = null,
+    val controlStrength: Double = 0.9,
+    val cannyPreprocess: Boolean = false,
     val strength: Double = 0.75,
     val sampler: String = "euler",
     val vaeTiling: Boolean = true,
@@ -92,6 +97,17 @@ internal fun buildSdCliGenericImageCommand(options: SdCliGenericImageOptions): L
         if (options.refImage == null && options.initImage != null) {
             add("-i"); add(options.initImage.absolutePath)
             add("--strength"); add(number(options.strength))
+            options.maskImage?.let {
+                add("--mask"); add(it.absolutePath)
+            }
+        }
+        if (options.controlNetFile != null && options.controlImage != null) {
+            add("--control-net"); add(options.controlNetFile.absolutePath)
+            add("--control-image"); add(options.controlImage.absolutePath)
+            add("--control-strength"); add(number(options.controlStrength.coerceIn(0.05, 2.0)))
+            if (options.cannyPreprocess) {
+                add("--image-preprocess"); add("target=control,canny=true")
+            }
         }
         add("-o"); add(options.output.absolutePath)
     }
