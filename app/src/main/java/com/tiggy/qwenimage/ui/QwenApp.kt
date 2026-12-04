@@ -51,14 +51,17 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tiggy.qwenimage.DecisionViewModel
+import com.tiggy.qwenimage.ImageEnhanceViewModel
 import com.tiggy.qwenimage.KnowledgeBaseViewModel
 import com.tiggy.qwenimage.LlmPhase
 import com.tiggy.qwenimage.LlmViewModel
 import com.tiggy.qwenimage.ModelHubViewModel
+import com.tiggy.qwenimage.OcrViewModel
 import com.tiggy.qwenimage.QwenUiState
 import com.tiggy.qwenimage.QwenViewModel
 import com.tiggy.qwenimage.R
 import com.tiggy.qwenimage.SpeechViewModel
+import com.tiggy.qwenimage.TranscribeViewModel
 import com.tiggy.qwenimage.data.AppDomain
 import com.tiggy.qwenimage.data.AppUpdateManager
 import com.tiggy.qwenimage.data.AppUpdateUiState
@@ -80,12 +83,18 @@ fun QwenApp(
     decisionViewModel: DecisionViewModel,
     hubViewModel: ModelHubViewModel,
     kbViewModel: KnowledgeBaseViewModel,
-    speechViewModel: SpeechViewModel
+    speechViewModel: SpeechViewModel,
+    transcribeViewModel: TranscribeViewModel,
+    ocrViewModel: OcrViewModel,
+    imageEnhanceViewModel: ImageEnhanceViewModel
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val llmState by llmViewModel.state.collectAsStateWithLifecycle()
     val decisionState by decisionViewModel.state.collectAsStateWithLifecycle()
     val speechState by speechViewModel.state.collectAsStateWithLifecycle()
+    val transcribeState by transcribeViewModel.state.collectAsStateWithLifecycle()
+    val ocrState by ocrViewModel.state.collectAsStateWithLifecycle()
+    val enhanceState by imageEnhanceViewModel.state.collectAsStateWithLifecycle()
     val updateState by AppUpdateManager.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val appVersion = remember(context) { AppUpdateManager.currentAppVersion(context) }
@@ -101,6 +110,9 @@ fun QwenApp(
         if (llmState.phase == LlmPhase.Generating || llmState.phase == LlmPhase.Loading) add(AppDomain.Conversation)
         if (decisionState.busy) add(AppDomain.Decision)
         if (speechState.running) add(AppDomain.VoiceStudio)
+        if (transcribeState.activeJob != null || transcribeState.isRecording) add(AppDomain.TranscribeStudio)
+        if (ocrState.activeJob != null) add(AppDomain.OcrStudio)
+        if (enhanceState.processing) add(AppDomain.ImageStudio)
         when (state.activeTask?.domain) {
             TaskDomain.Image -> add(AppDomain.ImageStudio)
             TaskDomain.Music -> add(AppDomain.MusicStudio)
@@ -132,8 +144,22 @@ fun QwenApp(
             )
         }
         val destination = @Composable {
-            Destination(page, state, viewModel, llmViewModel, decisionViewModel, hubViewModel, kbViewModel, speechViewModel, openMenu,
-                onPreview = { previewImagePath = it }, onPage = { page = it })
+            Destination(
+                page = page,
+                state = state,
+                viewModel = viewModel,
+                llmViewModel = llmViewModel,
+                decisionViewModel = decisionViewModel,
+                hubViewModel = hubViewModel,
+                kbViewModel = kbViewModel,
+                speechViewModel = speechViewModel,
+                transcribeViewModel = transcribeViewModel,
+                ocrViewModel = ocrViewModel,
+                imageEnhanceViewModel = imageEnhanceViewModel,
+                onMenu = openMenu,
+                onPreview = { previewImagePath = it },
+                onPage = { page = it }
+            )
         }
         BackHandler(enabled = !wide && drawer.isOpen) { scope.launch { drawer.close() } }
         BackHandler(enabled = page != AppPage.Workspace && !drawer.isOpen) { page = AppPage.Workspace }
@@ -305,6 +331,9 @@ private fun Destination(
     hubViewModel: ModelHubViewModel,
     kbViewModel: KnowledgeBaseViewModel,
     speechViewModel: SpeechViewModel,
+    transcribeViewModel: TranscribeViewModel,
+    ocrViewModel: OcrViewModel,
+    imageEnhanceViewModel: ImageEnhanceViewModel,
     onMenu: (() -> Unit)?,
     onPreview: (String) -> Unit,
     onPage: (AppPage) -> Unit
@@ -315,15 +344,48 @@ private fun Destination(
                 viewModel = llmViewModel,
                 kbViewModel = kbViewModel,
                 speechViewModel = speechViewModel,
+                transcribeViewModel = transcribeViewModel,
                 onMenu = onMenu,
                 onModels = { onPage(AppPage.Models) },
                 onManageKnowledgeBases = { onPage(AppPage.KnowledgeBase) }
             )
             AppDomain.Decision -> DecisionScreen(decisionViewModel, onMenu, onModels = { onPage(AppPage.Models) })
-            AppDomain.ImageStudio -> ImageWorkspace(state, viewModel, onMenu, onPreview, onModels = { onPage(AppPage.Models) })
+            AppDomain.ImageStudio -> ImageWorkspace(
+                state = state,
+                viewModel = viewModel,
+                enhanceViewModel = imageEnhanceViewModel,
+                onMenu = onMenu,
+                onPreview = onPreview,
+                onModels = { onPage(AppPage.Models) }
+            )
             AppDomain.MusicStudio -> MusicWorkspace(state, viewModel, onMenu, onModels = { onPage(AppPage.Models) })
             AppDomain.VideoStudio -> VideoWorkspace(state, viewModel, onMenu, onModels = { onPage(AppPage.Models) })
             AppDomain.VoiceStudio -> SpeechWorkspace(speechViewModel, onMenu, onModels = { onPage(AppPage.Models) })
+            AppDomain.TranscribeStudio -> TranscribeWorkspace(
+                viewModel = transcribeViewModel,
+                onMenu = onMenu,
+                onModels = { onPage(AppPage.Models) },
+                onSummarizeInChat = { prompt ->
+                    llmViewModel.createConversation()
+                    llmViewModel.updateDraft(prompt)
+                    viewModel.setDomain(AppDomain.Conversation)
+                    onPage(AppPage.Workspace)
+                }
+            )
+            AppDomain.OcrStudio -> OcrWorkspace(
+                viewModel = ocrViewModel,
+                onMenu = onMenu,
+                onModels = { onPage(AppPage.Models) },
+                onAskInChat = { prompt ->
+                    llmViewModel.createConversation()
+                    llmViewModel.updateDraft(prompt)
+                    viewModel.setDomain(AppDomain.Conversation)
+                    onPage(AppPage.Workspace)
+                },
+                onImportToKnowledgeBase = { uri ->
+                    kbViewModel.importDocument(uri)
+                }
+            )
         }
         AppPage.KnowledgeBase -> KnowledgeBasePage(
             kbViewModel = kbViewModel,
@@ -344,6 +406,9 @@ private fun Destination(
             decisionViewModel = decisionViewModel,
             hubViewModel = hubViewModel,
             speechViewModel = speechViewModel,
+            transcribeViewModel = transcribeViewModel,
+            ocrViewModel = ocrViewModel,
+            imageEnhanceViewModel = imageEnhanceViewModel,
             onMenu = onMenu,
             onUseHubModel = { model ->
                 when (model.type) {
@@ -375,6 +440,24 @@ private fun Destination(
                     HubModelType.SpeechTts -> {
                         speechViewModel.selectModel(model.id)
                         viewModel.setDomain(AppDomain.VoiceStudio)
+                        onPage(AppPage.Workspace)
+                    }
+                    HubModelType.SpeechAsr -> {
+                        transcribeViewModel.selectModel(model.id)
+                        viewModel.setDomain(AppDomain.TranscribeStudio)
+                        onPage(AppPage.Workspace)
+                    }
+                    HubModelType.SpeechS2S -> {
+                        viewModel.setDomain(AppDomain.Conversation)
+                        onPage(AppPage.Workspace)
+                    }
+                    HubModelType.DocumentOcr -> {
+                        ocrViewModel.selectModel(model.id)
+                        viewModel.setDomain(AppDomain.OcrStudio)
+                        onPage(AppPage.Workspace)
+                    }
+                    HubModelType.ImageUpscaler, HubModelType.ImageMatting -> {
+                        viewModel.setDomain(AppDomain.ImageStudio)
                         onPage(AppPage.Workspace)
                     }
                     HubModelType.Embedding -> {

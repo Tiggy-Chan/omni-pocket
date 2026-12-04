@@ -85,6 +85,8 @@ fun AppDomain.localizedTitle(): String = when (this) {
     AppDomain.MusicStudio -> tr(R.string.nav_music)
     AppDomain.VideoStudio -> tr(R.string.nav_video)
     AppDomain.VoiceStudio -> tr(R.string.nav_voice)
+    AppDomain.TranscribeStudio -> tr(R.string.nav_transcribe)
+    AppDomain.OcrStudio -> tr(R.string.nav_ocr)
 }
 
 @Composable
@@ -132,6 +134,9 @@ fun HubSearchCategory.localizedLabel(): String = when (this) {
     HubSearchCategory.VideoWan -> tr(R.string.nav_video)
     HubSearchCategory.MusicAudio -> tr(R.string.nav_music)
     HubSearchCategory.SpeechTts -> tr(R.string.models_cat_speech)
+    HubSearchCategory.SpeechAsr -> tr(R.string.models_cat_asr)
+    HubSearchCategory.SpeechS2S -> tr(R.string.models_cat_s2s)
+    HubSearchCategory.DocumentOcr -> tr(R.string.models_cat_ocr)
     HubSearchCategory.Embedding -> tr(R.string.models_cat_embedding)
 }
 
@@ -144,6 +149,9 @@ fun HubSearchCategory.localizedHint(): String = when (this) {
     HubSearchCategory.VideoWan -> tr(R.string.models_hint_video)
     HubSearchCategory.MusicAudio -> tr(R.string.models_hint_music)
     HubSearchCategory.SpeechTts -> tr(R.string.models_hint_speech)
+    HubSearchCategory.SpeechAsr -> tr(R.string.models_hint_asr)
+    HubSearchCategory.SpeechS2S -> tr(R.string.models_hint_s2s)
+    HubSearchCategory.DocumentOcr -> tr(R.string.models_hint_ocr)
     HubSearchCategory.Embedding -> tr(R.string.models_hint_embedding)
 }
 
@@ -156,6 +164,9 @@ fun HubSearchCategory.localizedEmptyMessage(): String = when (this) {
     HubSearchCategory.VideoWan -> tr(R.string.hub_empty_video)
     HubSearchCategory.MusicAudio -> tr(R.string.hub_empty_music)
     HubSearchCategory.SpeechTts -> tr(R.string.hub_empty_speech)
+    HubSearchCategory.SpeechAsr -> tr(R.string.hub_empty_asr)
+    HubSearchCategory.SpeechS2S -> tr(R.string.hub_empty_s2s)
+    HubSearchCategory.DocumentOcr -> tr(R.string.hub_empty_ocr)
     HubSearchCategory.Embedding -> tr(R.string.hub_empty_embedding)
 }
 
@@ -168,6 +179,11 @@ fun HubModelType.localizedLabel(): String = when (this) {
     HubModelType.VideoWan -> tr(R.string.nav_video)
     HubModelType.MusicAudio -> tr(R.string.nav_music)
     HubModelType.SpeechTts -> tr(R.string.models_cat_speech)
+    HubModelType.SpeechAsr -> tr(R.string.models_cat_asr)
+    HubModelType.SpeechS2S -> tr(R.string.models_cat_s2s)
+    HubModelType.DocumentOcr -> tr(R.string.models_cat_ocr)
+    HubModelType.ImageUpscaler -> tr(R.string.models_cat_upscaler)
+    HubModelType.ImageMatting -> tr(R.string.models_cat_matting)
     HubModelType.Embedding -> tr(R.string.models_cat_embedding)
 }
 
@@ -179,6 +195,7 @@ fun BenchmarkModality.localizedLabel(): String = when (this) {
     BenchmarkModality.Music -> tr(R.string.nav_music)
     BenchmarkModality.Video -> tr(R.string.nav_video)
     BenchmarkModality.Speech -> tr(R.string.nav_voice)
+    BenchmarkModality.Transcribe -> tr(R.string.nav_transcribe)
 }
 
 @Composable

@@ -37,12 +37,16 @@ import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Hd
+import androidx.compose.material.icons.outlined.PhotoFilter
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -65,6 +69,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.annotation.StringRes
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tiggy.qwenimage.ImageEnhanceViewModel
 import com.tiggy.qwenimage.QwenUiState
 import com.tiggy.qwenimage.QwenViewModel
 import com.tiggy.qwenimage.R
@@ -83,7 +89,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private enum class ImageSheet { Backend, Layout, Params }
+private enum class ImageSheet { Backend, Layout, Params, Enhance }
 
 private data class SizePreset(
     val width: Int,
@@ -118,10 +124,12 @@ private const val ImagePickerMime = "image/*"
 fun ImageWorkspace(
     state: QwenUiState,
     viewModel: QwenViewModel,
+    enhanceViewModel: ImageEnhanceViewModel,
     onMenu: (() -> Unit)?,
     onPreview: (String) -> Unit,
     onModels: () -> Unit
 ) {
+    val enhanceState by enhanceViewModel.state.collectAsStateWithLifecycle()
     val backend = state.imageBackend
     val settings = state.settings
     val moss = state.mossSettings
@@ -167,10 +175,23 @@ fun ImageWorkspace(
     val composerError = state.imageTask.error
         ?.takeIf { !state.imageTask.running && it != state.jobs.lastOrNull()?.error }
     val modelHint = !backendReady && state.jobs.isNotEmpty()
-    val hasStatus = composerError != null || needsReference || modelHint ||
-        (isQwen && settings.inputUri != null) || (customSdCanAttachImage && customSd.inputImageUri != null)
+    val hasStatus = composerError != null || needsReference || modelHint || enhanceState.processing || enhanceState.error != null ||
+        (isQwen && settings.inputUri != null) || (customSdCanAttachImage && (customSd.inputImageUri != null || customSd.maskFilePath != null))
     val statusContent: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (enhanceState.processing) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(enhanceState.stage.ifBlank { "图像精修中…" }, color = OmniColors.Accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = enhanceViewModel::cancelActive, modifier = Modifier.heightIn(min = 36.dp)) { Text(tr(R.string.common_cancel), color = OmniColors.Danger) }
+                }
+                LinearProgressIndicator(progress = { enhanceState.progress.coerceIn(0.05f, 1f) }, modifier = Modifier.fillMaxWidth())
+            }
+            enhanceState.error?.let { err ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(err, color = OmniColors.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = enhanceViewModel::clearError, modifier = Modifier.heightIn(min = 36.dp)) { Text(tr(R.string.common_got_it)) }
+                }
+            }
             composerError?.let {
                 Text(it, color = OmniColors.Danger, style = MaterialTheme.typography.bodySmall, maxLines = 3)
             }
@@ -209,9 +230,17 @@ fun ImageWorkspace(
                 }
             }
             if (customSdCanAttachImage && customSd.inputImageUri != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     ComposerReference(customSd.inputImageUri, 1) {
                         viewModel.setCustomSdInputImage(null)
+                    }
+                    if (customSd.maskFilePath != null) {
+                        ComposerChip(
+                            label = tr(R.string.image_enhance_mask_attached),
+                            onClick = { viewModel.setCustomSdMaskFile(null) },
+                            icon = Icons.Outlined.Close,
+                            selected = true
+                        )
                     }
                 }
             }
@@ -222,6 +251,11 @@ fun ImageWorkspace(
         title = tr(R.string.nav_image),
         subtitle = backendLabel,
         onMenu = onMenu,
+        actions = {
+            IconButton(onClick = { sheet = ImageSheet.Enhance }, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.PhotoFilter, tr(R.string.image_enhance_title), tint = OmniColors.Muted, modifier = Modifier.size(20.dp))
+            }
+        },
         composer = { haze ->
             OmniComposer(
                 hazeState = haze,
@@ -268,11 +302,29 @@ fun ImageWorkspace(
         if (state.jobs.isEmpty()) {
             ImageEmptyState(padding, backendReady, onModels)
         } else {
-            ImageTranscript(state, viewModel, padding, "image-edit" in features, onPreview)
+            ImageTranscript(state, viewModel, enhanceViewModel, padding, "image-edit" in features, onPreview)
         }
     }
 
     when (sheet) {
+        ImageSheet.Enhance -> ImageEnhanceSheet(
+            enhanceViewModel = enhanceViewModel,
+            currentImageUri = if (isCustomSd) customSd.inputImageUri else settings.inputUri,
+            onApplyInpaintMask = { maskFile ->
+                viewModel.setCustomSdMaskFile(maskFile.absolutePath)
+            },
+            onEnhancedSaved = { res ->
+                viewModel.appendEnhancedImageResult(
+                    outputFile = res.outputFile,
+                    width = res.width,
+                    height = res.height,
+                    promptLabel = res.summary,
+                    elapsedMs = (res.elapsedSec * 1000f).toLong()
+                )
+            },
+            onModels = onModels,
+            onDismiss = { sheet = null }
+        )
         ImageSheet.Backend -> OmniSheet(tr(R.string.image_engine_sheet_title), onDismiss = { sheet = null }) {
             ImageBackendOptions(
                 state = state,
@@ -350,6 +402,7 @@ private fun ImageEmptyState(padding: PaddingValues, backendReady: Boolean, onMod
 private fun ImageTranscript(
     state: QwenUiState,
     viewModel: QwenViewModel,
+    enhanceViewModel: ImageEnhanceViewModel,
     padding: PaddingValues,
     editAvailable: Boolean,
     onPreview: (String) -> Unit
@@ -378,6 +431,7 @@ private fun ImageTranscript(
                     latest = job.id == jobs.lastOrNull()?.id,
                     editAvailable = editAvailable,
                     viewModel = viewModel,
+                    enhanceViewModel = enhanceViewModel,
                     onPreview = onPreview
                 )
             }
@@ -392,6 +446,7 @@ private fun ImageJobEntry(
     latest: Boolean,
     editAvailable: Boolean,
     viewModel: QwenViewModel,
+    enhanceViewModel: ImageEnhanceViewModel,
     onPreview: (String) -> Unit
 ) {
     val active = state.activeTask?.id == job.id
@@ -410,7 +465,7 @@ private fun ImageJobEntry(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(jobCaption(job), color = OmniColors.Dim, style = MaterialTheme.typography.labelSmall)
             when (job.state) {
-                "done" -> ImageResult(job, editAvailable, viewModel, onPreview)
+                "done" -> ImageResult(job, editAvailable, viewModel, enhanceViewModel, onPreview)
                 "running" -> {
                     if (active) {
                         TaskLine(state.imageTask, onCancel = { viewModel.cancelJob(job.id) })
@@ -451,6 +506,7 @@ private fun ImageResult(
     job: GenerationJob,
     editAvailable: Boolean,
     viewModel: QwenViewModel,
+    enhanceViewModel: ImageEnhanceViewModel,
     onPreview: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -479,6 +535,16 @@ private fun ImageResult(
     )
     ImageActions {
         if (editAvailable) ImageAction(Icons.Outlined.Brush, tr(R.string.common_continue_edit)) { viewModel.editImage(path) }
+        ImageAction(Icons.Outlined.Hd, tr(R.string.image_enhance_upscale_title)) {
+            enhanceViewModel.upscaleImageFile(File(path)) { res ->
+                viewModel.appendEnhancedImageResult(res.outputFile, res.width, res.height, res.summary, (res.elapsedSec * 1000f).toLong())
+            }
+        }
+        ImageAction(Icons.Outlined.ContentCut, tr(R.string.image_enhance_cutout_title)) {
+            enhanceViewModel.removeBackgroundFile(File(path)) { res ->
+                viewModel.appendEnhancedImageResult(res.outputFile, res.width, res.height, res.summary, (res.elapsedSec * 1000f).toLong())
+            }
+        }
         ImageAction(Icons.Outlined.Videocam, tr(R.string.common_make_video)) { viewModel.useImageAsVideoFirstFrame(path) }
         ImageAction(Icons.Outlined.Replay, tr(R.string.image_reuse_params)) { viewModel.reuseJob(job) }
         ImageAction(Icons.Outlined.Share, tr(R.string.common_share)) {

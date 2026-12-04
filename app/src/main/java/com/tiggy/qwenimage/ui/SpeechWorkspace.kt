@@ -883,6 +883,6 @@ private fun SpeechParamsSheet(
 }
 
 private fun formatSpeechTime(timeMs: Int): String {
-    val totalSeconds = timeMs.coerceAtLeast(0) / 1000
+    val totalSeconds = (timeMs.coerceAtLeast(0) + 500) / 1000
     return String.format(Locale.getDefault(), "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
 }

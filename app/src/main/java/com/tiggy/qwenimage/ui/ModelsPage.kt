@@ -85,12 +85,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tiggy.qwenimage.DecisionPhase
 import com.tiggy.qwenimage.DecisionViewModel
 import com.tiggy.qwenimage.LlmViewModel
+import com.tiggy.qwenimage.ImageEnhanceViewModel
 import com.tiggy.qwenimage.ModelHubUiState
 import com.tiggy.qwenimage.ModelHubViewModel
+import com.tiggy.qwenimage.OcrViewModel
 import com.tiggy.qwenimage.QwenUiState
 import com.tiggy.qwenimage.QwenViewModel
 import com.tiggy.qwenimage.R
 import com.tiggy.qwenimage.SpeechViewModel
+import com.tiggy.qwenimage.TranscribeViewModel
 import com.tiggy.qwenimage.data.ActiveDownloadState
 import com.tiggy.qwenimage.data.BenchmarkModality
 import com.tiggy.qwenimage.data.DeviceFitLevel
@@ -107,6 +110,7 @@ import com.tiggy.qwenimage.data.InstalledHubModel
 import com.tiggy.qwenimage.data.InstalledHubModelsRepository
 import com.tiggy.qwenimage.data.LiveBoardSource
 import com.tiggy.qwenimage.data.LiveChatTier
+import com.tiggy.qwenimage.data.LiveImageTrack
 import com.tiggy.qwenimage.data.LiveLeaderboardClient
 import com.tiggy.qwenimage.data.LiveLeaderboardEntry
 import com.tiggy.qwenimage.data.LiveLeaderboardSnapshot
@@ -138,6 +142,8 @@ private enum class LocalModelFilter(@StringRes val labelRes: Int) {
     Music(R.string.nav_music),
     Video(R.string.nav_video),
     Voice(R.string.nav_voice),
+    Transcribe(R.string.nav_transcribe),
+    Ocr(R.string.nav_ocr),
     Embedding(R.string.models_cat_embedding)
 }
 
@@ -154,17 +160,24 @@ private enum class BuiltInDeleteTarget(val label: String) {
     Moss("MOSS-Image"),
     Yue2("YuE2-3B"),
     Wan("Wan2.2"),
-    MingTts("Ming-3.0-tts 0.5B")
+    MingTts("Ming-3.0-tts 0.5B"),
+    SenseVoice("SenseVoice-Small"),
+    Lfm3Audio("LFM3-Audio 2B"),
+    PaddleOcr("PaddleOCR-VL 1.8"),
+    Esrgan("Real-ESRGAN 4×"),
+    BiRefNet("BiRefNet-lite")
 }
 
 private fun HubModelType.matchesFilter(filter: LocalModelFilter): Boolean = when (filter) {
     LocalModelFilter.All -> true
     LocalModelFilter.Chat -> this == HubModelType.GgufChat || this == HubModelType.MnnChat
     LocalModelFilter.Decision -> this == HubModelType.DecisionGguf
-    LocalModelFilter.Image -> this == HubModelType.SdImage
+    LocalModelFilter.Image -> this == HubModelType.SdImage || this == HubModelType.ImageUpscaler || this == HubModelType.ImageMatting
     LocalModelFilter.Music -> this == HubModelType.MusicAudio
     LocalModelFilter.Video -> this == HubModelType.VideoWan
-    LocalModelFilter.Voice -> this == HubModelType.SpeechTts
+    LocalModelFilter.Voice -> this == HubModelType.SpeechTts || this == HubModelType.SpeechS2S
+    LocalModelFilter.Transcribe -> this == HubModelType.SpeechAsr
+    LocalModelFilter.Ocr -> this == HubModelType.DocumentOcr
     LocalModelFilter.Embedding -> this == HubModelType.Embedding
 }
 
@@ -179,7 +192,8 @@ private fun availableReferenceSources(modality: BenchmarkModality): List<Referen
         ReferenceSourceTab.JevDecisionIndex,
         ReferenceSourceTab.OnDeviceGuide
     )
-    BenchmarkModality.Image, BenchmarkModality.Music, BenchmarkModality.Video, BenchmarkModality.Speech -> listOf(
+    BenchmarkModality.Image, BenchmarkModality.Music, BenchmarkModality.Video,
+    BenchmarkModality.Speech, BenchmarkModality.Transcribe -> listOf(
         ReferenceSourceTab.ArtificialAnalysis,
         ReferenceSourceTab.OnDeviceGuide
     )
@@ -194,6 +208,9 @@ fun ModelsPage(
     decisionViewModel: DecisionViewModel,
     hubViewModel: ModelHubViewModel,
     speechViewModel: SpeechViewModel,
+    transcribeViewModel: TranscribeViewModel,
+    ocrViewModel: OcrViewModel,
+    imageEnhanceViewModel: ImageEnhanceViewModel,
     onMenu: (() -> Unit)?,
     onUseHubModel: (InstalledHubModel) -> Unit
 ) {
@@ -205,6 +222,9 @@ fun ModelsPage(
     val decisionState by decisionViewModel.state.collectAsStateWithLifecycle()
     val hubState by hubViewModel.state.collectAsStateWithLifecycle()
     val speechState by speechViewModel.state.collectAsStateWithLifecycle()
+    val transcribeState by transcribeViewModel.state.collectAsStateWithLifecycle()
+    val ocrState by ocrViewModel.state.collectAsStateWithLifecycle()
+    val enhanceState by imageEnhanceViewModel.state.collectAsStateWithLifecycle()
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -228,6 +248,7 @@ fun ModelsPage(
     var benchmarkModality by rememberSaveable { mutableStateOf(BenchmarkModality.Chat) }
     var refSource by rememberSaveable { mutableStateOf(ReferenceSourceTab.ArtificialAnalysis) }
     var chatTier by rememberSaveable { mutableStateOf(LiveChatTier.Tiny) }
+    var imageTrack by rememberSaveable { mutableStateOf(LiveImageTrack.TextToImage) }
     var musicTrack by rememberSaveable { mutableStateOf(LiveMusicTrack.Vocals) }
     var speechTrack by rememberSaveable { mutableStateOf(LiveSpeechTrack.ControlledVoice) }
     var openWeightsOnly by rememberSaveable { mutableStateOf(false) }
@@ -283,11 +304,14 @@ fun ModelsPage(
         llmViewModel.refreshModels()
         decisionViewModel.refreshModel()
         speechViewModel.refreshBuiltInStatus()
+        transcribeViewModel.refreshModels()
+        ocrViewModel.refreshModels()
+        imageEnhanceViewModel.refreshModels()
         hubViewModel.refreshStorage()
     }
 
     // Automatically load the active live leaderboard when Reference tab is visible.
-    LaunchedEffect(tab, activeRefSource, benchmarkModality, chatTier, musicTrack, speechTrack) {
+    LaunchedEffect(tab, activeRefSource, benchmarkModality, chatTier, imageTrack, musicTrack, speechTrack) {
         if (tab == ModelsPageTab.Reference && activeRefSource != ReferenceSourceTab.OnDeviceGuide) {
             val liveSource = when (activeRefSource) {
                 ReferenceSourceTab.ArtificialAnalysis -> LiveBoardSource.ArtificialAnalysis
@@ -300,7 +324,8 @@ fun ModelsPage(
                 modality = benchmarkModality,
                 chatTier = chatTier,
                 musicTrack = musicTrack,
-                speechTrack = speechTrack
+                speechTrack = speechTrack,
+                imageTrack = imageTrack
             )
         }
     }
@@ -465,6 +490,7 @@ fun ModelsPage(
                                                                 BenchmarkModality.Music -> LocalModelFilter.Music
                                                                 BenchmarkModality.Video -> LocalModelFilter.Video
                                                                 BenchmarkModality.Speech -> LocalModelFilter.Voice
+                                                                BenchmarkModality.Transcribe -> LocalModelFilter.Transcribe
                                                                 null -> LocalModelFilter.All
                                                             }
                                                         }
@@ -760,6 +786,44 @@ fun ModelsPage(
                                     }
                                 )
                             }
+                            item(key = "realesrgan-x4") {
+                                val upStatus = enhanceState.upscalerStatus
+                                val ready = upStatus?.ready == true
+                                ModelRow(
+                                    name = "Real-ESRGAN 4× 超分",
+                                    status = upStatus?.localizedStatus() ?: "~17 MB",
+                                    ready = ready,
+                                    trailing = {
+                                        when {
+                                            enhanceState.downloadingUpscaler -> Text("${(enhanceState.upscalerDownloadProgress * 100).toInt()}%", color = OmniColors.Accent, style = MaterialTheme.typography.labelSmall)
+                                            ready -> ModelButton(tr(R.string.common_delete), { deleteBuiltIn = BuiltInDeleteTarget.Esrgan }, enabled = !enhanceState.processing, danger = true)
+                                            else -> ModelButton(tr(R.string.common_download), imageEnhanceViewModel::downloadUpscaler)
+                                        }
+                                    },
+                                    below = {
+                                        Text(tr(R.string.models_esrgan_note), color = OmniColors.Dim, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 8.dp))
+                                    }
+                                )
+                            }
+                            item(key = "birefnet-lite") {
+                                val matStatus = enhanceState.mattingStatus
+                                val ready = matStatus?.ready == true
+                                ModelRow(
+                                    name = "BiRefNet-lite 智能抠图 (MIT)",
+                                    status = matStatus?.localizedStatus() ?: "~109 MB",
+                                    ready = ready,
+                                    trailing = {
+                                        when {
+                                            enhanceState.downloadingMatting -> Text("${(enhanceState.mattingDownloadProgress * 100).toInt()}%", color = OmniColors.Accent, style = MaterialTheme.typography.labelSmall)
+                                            ready -> ModelButton(tr(R.string.common_delete), { deleteBuiltIn = BuiltInDeleteTarget.BiRefNet }, enabled = !enhanceState.processing, danger = true)
+                                            else -> ModelButton(tr(R.string.common_download), imageEnhanceViewModel::downloadMatting)
+                                        }
+                                    },
+                                    below = {
+                                        Text(tr(R.string.models_birefnet_note), color = OmniColors.Dim, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 8.dp))
+                                    }
+                                )
+                            }
                         }
 
                         if (localFilter == LocalModelFilter.All || localFilter == LocalModelFilter.Music) {
@@ -875,6 +939,71 @@ fun ModelsPage(
                                             style = MaterialTheme.typography.labelSmall,
                                             modifier = Modifier.padding(bottom = 8.dp)
                                         )
+                                    }
+                                )
+                            }
+                            item(key = "lfm3-audio") {
+                                val s2sStatus = transcribeState.builtInS2sStatus
+                                val ready = s2sStatus?.ready == true
+                                ModelRow(
+                                    name = "LFM3-Audio 2B (端到端语音通话)",
+                                    status = s2sStatus?.localizedStatus() ?: "~1.31 GB",
+                                    ready = ready,
+                                    trailing = {
+                                        when {
+                                            transcribeState.downloadingS2s -> Text("${(transcribeState.s2sDownloadProgress * 100).toInt()}%", color = OmniColors.Accent, style = MaterialTheme.typography.labelSmall)
+                                            ready -> ModelButton(tr(R.string.common_delete), { deleteBuiltIn = BuiltInDeleteTarget.Lfm3Audio }, danger = true)
+                                            else -> ModelButton(tr(R.string.common_download), transcribeViewModel::downloadBuiltInS2s)
+                                        }
+                                    },
+                                    below = {
+                                        Text(tr(R.string.models_lfm3_note), color = OmniColors.Dim, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 8.dp))
+                                    }
+                                )
+                            }
+                        }
+
+                        if (localFilter == LocalModelFilter.All || localFilter == LocalModelFilter.Transcribe) {
+                            item(key = "asr-label") { SectionLabel(tr(R.string.models_sec_asr_builtin), Modifier.padding(top = 16.dp)) }
+                            item(key = "sensevoice-asr") {
+                                val asrStatus = transcribeState.builtInAsrStatus
+                                val ready = asrStatus?.ready == true
+                                ModelRow(
+                                    name = "SenseVoice-Small (Q8 · Apache-2.0)",
+                                    status = asrStatus?.localizedStatus() ?: "~242 MB",
+                                    ready = ready,
+                                    trailing = {
+                                        when {
+                                            transcribeState.downloadingAsr -> Text("${(transcribeState.asrDownloadProgress * 100).toInt()}%", color = OmniColors.Accent, style = MaterialTheme.typography.labelSmall)
+                                            ready -> ModelButton(tr(R.string.common_delete), { deleteBuiltIn = BuiltInDeleteTarget.SenseVoice }, enabled = transcribeState.activeJob == null, danger = true)
+                                            else -> ModelButton(tr(R.string.common_download), transcribeViewModel::downloadBuiltInAsr)
+                                        }
+                                    },
+                                    below = {
+                                        Text(tr(R.string.models_sensevoice_note), color = OmniColors.Dim, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 8.dp))
+                                    }
+                                )
+                            }
+                        }
+
+                        if (localFilter == LocalModelFilter.All || localFilter == LocalModelFilter.Ocr) {
+                            item(key = "ocr-label") { SectionLabel(tr(R.string.models_sec_ocr_builtin), Modifier.padding(top = 16.dp)) }
+                            item(key = "paddleocr-vl") {
+                                val ocrStatus = ocrState.builtInStatus
+                                val ready = ocrStatus?.ready == true
+                                ModelRow(
+                                    name = "PaddleOCR-VL 1.5 (Q8 + FP16 · Apache-2.0)",
+                                    status = ocrStatus?.localizedStatus() ?: "~1.28 GB",
+                                    ready = ready,
+                                    trailing = {
+                                        when {
+                                            ocrState.downloading -> Text("${(ocrState.downloadProgress * 100).toInt()}%", color = OmniColors.Accent, style = MaterialTheme.typography.labelSmall)
+                                            ready -> ModelButton(tr(R.string.common_delete), { deleteBuiltIn = BuiltInDeleteTarget.PaddleOcr }, enabled = ocrState.activeJob == null, danger = true)
+                                            else -> ModelButton(tr(R.string.common_download), ocrViewModel::downloadBuiltInOcr)
+                                        }
+                                    },
+                                    below = {
+                                        Text(tr(R.string.models_paddleocr_note), color = OmniColors.Dim, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(bottom = 8.dp))
                                     }
                                 )
                             }
@@ -1000,7 +1129,7 @@ fun ModelsPage(
                             ReferenceSourceTab.OnDeviceGuide -> null
                         }
                         val activeBoardId = liveSourceEnum?.let {
-                            LiveLeaderboardClient.boardId(it, benchmarkModality, chatTier, musicTrack, speechTrack)
+                            LiveLeaderboardClient.boardId(it, benchmarkModality, chatTier, musicTrack, speechTrack, imageTrack)
                         }
                         val liveSnap = activeBoardId?.let { hubState.liveBoards[it] }
                         val liveLoading = activeBoardId != null && activeBoardId in hubState.liveLoading
@@ -1061,12 +1190,34 @@ fun ModelsPage(
                                             )
                                         }
                                     }
+                                } else if (activeRefSource == ReferenceSourceTab.ArtificialAnalysis && benchmarkModality == BenchmarkModality.Image) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(LiveImageTrack.entries) { track ->
+                                            val labelRes = when (track) {
+                                                LiveImageTrack.TextToImage -> R.string.ref_image_t2i
+                                                LiveImageTrack.ImageEditing -> R.string.ref_image_editing
+                                            }
+                                            ComposerChip(
+                                                label = localized.getString(labelRes),
+                                                onClick = { imageTrack = track },
+                                                selected = imageTrack == track
+                                            )
+                                        }
+                                        item {
+                                            ComposerChip(
+                                                label = tr(R.string.ref_filter_open_only),
+                                                onClick = { openWeightsOnly = !openWeightsOnly },
+                                                selected = openWeightsOnly
+                                            )
+                                        }
+                                    }
                                 } else if (activeRefSource == ReferenceSourceTab.ArtificialAnalysis && benchmarkModality == BenchmarkModality.Speech) {
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         items(LiveSpeechTrack.entries) { track ->
                                             val labelRes = when (track) {
                                                 LiveSpeechTrack.ControlledVoice -> R.string.ref_speech_controlled
                                                 LiveSpeechTrack.ProviderVoice -> R.string.ref_speech_provider
+                                                LiveSpeechTrack.SpeechToSpeech -> R.string.ref_speech_s2s
                                             }
                                             ComposerChip(
                                                 label = localized.getString(labelRes),
@@ -1083,9 +1234,9 @@ fun ModelsPage(
                                         }
                                     }
                                 } else if (activeRefSource == ReferenceSourceTab.ArtificialAnalysis &&
-                                    (benchmarkModality == BenchmarkModality.Image ||
-                                        benchmarkModality == BenchmarkModality.Video ||
-                                        benchmarkModality == BenchmarkModality.Decision) ||
+                                    (benchmarkModality == BenchmarkModality.Video ||
+                                        benchmarkModality == BenchmarkModality.Decision ||
+                                        benchmarkModality == BenchmarkModality.Transcribe) ||
                                     activeRefSource == ReferenceSourceTab.JevDecisionIndex
                                 ) {
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1103,7 +1254,7 @@ fun ModelsPage(
                                     LiveBoardAttributionCard(
                                         source = liveSourceEnum,
                                         sourceUrl = liveSnap?.sourceUrl ?: LiveLeaderboardClient.sourcePageUrl(
-                                            liveSourceEnum, benchmarkModality, chatTier, musicTrack, speechTrack
+                                            liveSourceEnum, benchmarkModality, chatTier, musicTrack, speechTrack, imageTrack
                                         ),
                                         snapshot = liveSnap,
                                         loading = liveLoading,
@@ -1115,6 +1266,7 @@ fun ModelsPage(
                                                 chatTier = chatTier,
                                                 musicTrack = musicTrack,
                                                 speechTrack = speechTrack,
+                                                imageTrack = imageTrack,
                                                 forceRefresh = true
                                             )
                                         },
@@ -1321,6 +1473,11 @@ fun ModelsPage(
                     BuiltInDeleteTarget.Yue2 -> viewModel.deleteYue2Models()
                     BuiltInDeleteTarget.Wan -> viewModel.deleteWanModels()
                     BuiltInDeleteTarget.MingTts -> speechViewModel.deleteBuiltInModel()
+                    BuiltInDeleteTarget.SenseVoice -> transcribeViewModel.deleteBuiltInAsr()
+                    BuiltInDeleteTarget.Lfm3Audio -> transcribeViewModel.deleteBuiltInS2s()
+                    BuiltInDeleteTarget.PaddleOcr -> ocrViewModel.deleteBuiltInOcr()
+                    BuiltInDeleteTarget.Esrgan -> imageEnhanceViewModel.deleteUpscaler()
+                    BuiltInDeleteTarget.BiRefNet -> imageEnhanceViewModel.deleteMatting()
                 }
                 deleteBuiltIn = null
             },
@@ -1910,7 +2067,12 @@ private fun LocalModelImportSheet(
                             HubModelType.SdImage,
                             HubModelType.VideoWan,
                             HubModelType.MusicAudio,
-                            HubModelType.SpeechTts
+                            HubModelType.SpeechTts,
+                            HubModelType.SpeechAsr,
+                            HubModelType.SpeechS2S,
+                            HubModelType.DocumentOcr,
+                            HubModelType.ImageUpscaler,
+                            HubModelType.ImageMatting
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(choices) { choice ->

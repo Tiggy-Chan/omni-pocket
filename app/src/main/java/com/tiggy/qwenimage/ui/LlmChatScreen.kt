@@ -1,10 +1,13 @@
 package com.tiggy.qwenimage.ui
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -39,12 +42,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
@@ -89,6 +94,7 @@ import com.tiggy.qwenimage.LlmUsage
 import com.tiggy.qwenimage.LlmViewModel
 import com.tiggy.qwenimage.R
 import com.tiggy.qwenimage.SpeechViewModel
+import com.tiggy.qwenimage.TranscribeViewModel
 import com.tiggy.qwenimage.data.ExtractedDocument
 import com.tiggy.qwenimage.data.KnowledgeBaseSummary
 import com.tiggy.qwenimage.data.LlmCitation
@@ -107,6 +113,7 @@ fun LlmChatScreen(
     viewModel: LlmViewModel,
     kbViewModel: KnowledgeBaseViewModel,
     speechViewModel: SpeechViewModel? = null,
+    transcribeViewModel: TranscribeViewModel? = null,
     onMenu: (() -> Unit)?,
     onModels: () -> Unit,
     onManageKnowledgeBases: () -> Unit
@@ -114,10 +121,13 @@ fun LlmChatScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val kbState by kbViewModel.state.collectAsStateWithLifecycle()
     val speechState = speechViewModel?.state?.collectAsStateWithLifecycle()?.value
+    val asrState = transcribeViewModel?.state?.collectAsStateWithLifecycle()?.value
     var picking by remember { mutableStateOf(false) }
     var pickingKb by remember { mutableStateOf(false) }
     var editingSystemPrompt by remember { mutableStateOf(false) }
     var showExportMenu by remember { mutableStateOf(false) }
+    var showLiveCall by remember { mutableStateOf(false) }
+    var dictatingBusy by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val exportShareTitle = tr(R.string.export_share_title)
@@ -133,6 +143,43 @@ fun LlmChatScreen(
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.attachImage(uri)
+    }
+    val micDeniedMsg = tr(R.string.asr_mic_permission_denied)
+    val micPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && transcribeViewModel != null) {
+            transcribeViewModel.startRecording()
+        } else if (!granted) {
+            Toast.makeText(context, micDeniedMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun toggleVoiceDictation() {
+        val tvm = transcribeViewModel ?: return
+        if (asrState?.isRecording == true) {
+            scope.launch {
+                val captured = tvm.recorder.stop() ?: return@launch
+                dictatingBusy = true
+                try {
+                    val res = tvm.transcribeAudioDirect(captured.first)
+                    res.onSuccess { text ->
+                        val clean = text.trim()
+                        if (clean.isNotEmpty() && !clean.startsWith("（未检测到")) {
+                            val current = viewModel.state.value.draft
+                            val next = if (current.isBlank()) clean else "$current $clean"
+                            viewModel.updateDraft(next)
+                        }
+                    }.onFailure { err ->
+                        Toast.makeText(context, err.message ?: "语音转写失败", Toast.LENGTH_LONG).show()
+                    }
+                } finally {
+                    dictatingBusy = false
+                    captured.first.delete()
+                }
+            }
+        } else {
+            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            if (granted) tvm.startRecording() else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
     val summarizeActionLabel = tr(R.string.chat_doc_summarize)
     val keyPointsActionLabel = tr(R.string.chat_doc_keypoints)
@@ -168,6 +215,15 @@ fun LlmChatScreen(
                 onManageKnowledgeBases()
             },
             onDismiss = { pickingKb = false }
+        )
+    }
+    if (showLiveCall && transcribeViewModel != null && speechViewModel != null) {
+        LiveVoiceCallSheet(
+            llmViewModel = viewModel,
+            transcribeViewModel = transcribeViewModel,
+            speechViewModel = speechViewModel,
+            onDismiss = { showLiveCall = false },
+            onModels = onModels
         )
     }
     if (editingSystemPrompt) {
@@ -244,6 +300,16 @@ fun LlmChatScreen(
                             }
                         )
                     }
+                }
+            }
+            if (transcribeViewModel != null && speechViewModel != null) {
+                IconButton(onClick = { showLiveCall = true }, enabled = !state.busy, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        Icons.Outlined.Call,
+                        tr(R.string.live_call_title),
+                        tint = OmniColors.Muted.copy(alpha = if (state.busy) 0.5f else 1f),
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
             val hasCustomPrompt = !conversation?.systemPrompt.isNullOrBlank()
@@ -362,6 +428,17 @@ fun LlmChatScreen(
                         selected = state.selectedKnowledgeBaseId != null,
                         contentDescription = tr(R.string.nav_knowledge_base)
                     )
+                    if (transcribeViewModel != null) {
+                        val isRec = asrState?.isRecording == true
+                        ComposerChip(
+                            label = if (isRec) "${asrState?.recordingSec ?: 0}s" else if (dictatingBusy) "…" else "",
+                            onClick = { toggleVoiceDictation() },
+                            icon = if (isRec) Icons.Outlined.Stop else Icons.Outlined.Mic,
+                            enabled = !state.busy && !dictatingBusy,
+                            selected = isRec,
+                            contentDescription = tr(R.string.chat_voice_input)
+                        )
+                    }
                     ModelChip(modelName, enabled = !state.busy) { picking = true }
                 }
             )

@@ -49,6 +49,15 @@ class MainActivity : ComponentActivity() {
     private val speechViewModel: SpeechViewModel by viewModels {
         appFactory { SpeechViewModel(application, inferenceCoordinator) }
     }
+    private val transcribeViewModel: TranscribeViewModel by viewModels {
+        appFactory { TranscribeViewModel(application) }
+    }
+    private val ocrViewModel: OcrViewModel by viewModels {
+        appFactory { OcrViewModel(application) }
+    }
+    private val imageEnhanceViewModel: ImageEnhanceViewModel by viewModels {
+        appFactory { ImageEnhanceViewModel(application) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,7 +76,17 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Surface(modifier = Modifier.fillMaxSize(), color = OmniColors.Background) {
-                        QwenApp(viewModel, llmViewModel, decisionViewModel, hubViewModel, kbViewModel, speechViewModel)
+                        QwenApp(
+                            viewModel = viewModel,
+                            llmViewModel = llmViewModel,
+                            decisionViewModel = decisionViewModel,
+                            hubViewModel = hubViewModel,
+                            kbViewModel = kbViewModel,
+                            speechViewModel = speechViewModel,
+                            transcribeViewModel = transcribeViewModel,
+                            ocrViewModel = ocrViewModel,
+                            imageEnhanceViewModel = imageEnhanceViewModel
+                        )
                     }
                 }
             }

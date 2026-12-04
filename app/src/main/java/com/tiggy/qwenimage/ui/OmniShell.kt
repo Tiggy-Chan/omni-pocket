@@ -27,7 +27,9 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Memory
@@ -82,6 +84,8 @@ fun AppDomain.icon(): ImageVector = when (this) {
     AppDomain.MusicStudio -> Icons.Outlined.MusicNote
     AppDomain.VideoStudio -> Icons.Outlined.Videocam
     AppDomain.VoiceStudio -> Icons.Outlined.RecordVoiceOver
+    AppDomain.TranscribeStudio -> Icons.Outlined.GraphicEq
+    AppDomain.OcrStudio -> Icons.Outlined.DocumentScanner
 }
 
 /**
