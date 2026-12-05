@@ -388,6 +388,44 @@ class LlmViewModel(
         updateConversation(id) { it.copy(title = clean) }
     }
 
+    fun togglePinConversation(id: String) {
+        updateConversation(id) { it.copy(pinned = !it.pinned) }
+    }
+
+    fun setConversationsPinned(ids: Set<String>, pinned: Boolean) {
+        if (ids.isEmpty()) return
+        _state.update { state ->
+            state.copy(conversations = state.conversations.map { conv ->
+                if (conv.id in ids) conv.copy(pinned = pinned) else conv
+            })
+        }
+    }
+
+    fun deleteConversations(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val activeBusyId = activeConversationId?.takeIf { _state.value.busy && it in ids }
+        val deletable = if (activeBusyId != null) ids - activeBusyId else ids
+        if (deletable.isEmpty()) {
+            _state.update { it.copy(alert = "请先停止当前生成，再删除会话") }
+            return
+        }
+        _state.update { state ->
+            val remaining = state.conversations.filterNot { it.id in deletable }
+            val fallbackModel = state.chatModels.firstOrNull { it.ready }?.id ?: DEFAULT_MODEL
+            val conversations = remaining.ifEmpty { listOf(newConversation(fallbackModel)) }
+            val nextSelected = state.selectedId?.takeIf { id -> conversations.any { it.id == id } }
+                ?: conversations.first().id
+            state.copy(
+                conversations = conversations,
+                selectedId = nextSelected,
+                drafts = state.drafts - deletable,
+                usage = if (state.selectedId in deletable) null else state.usage,
+                error = if (state.selectedId in deletable) null else state.error,
+                alert = if (activeBusyId != null) "正在生成的会话已保留，其余选中会话已删除" else state.alert
+            )
+        }
+    }
+
     fun selectModel(id: String) {
         if (_state.value.busy) return
         val known = _state.value.chatModels.any { it.id == id } || hubRepository.find(id) != null

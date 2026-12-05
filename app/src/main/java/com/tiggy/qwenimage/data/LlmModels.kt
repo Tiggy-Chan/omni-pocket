@@ -237,7 +237,8 @@ data class LlmConversation(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     /** Optional per-conversation system prompt overriding the global default in Settings. */
-    val systemPrompt: String? = null
+    val systemPrompt: String? = null,
+    val pinned: Boolean = false
 ) {
     init {
         require(id.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "会话 ID 无效" }
@@ -272,6 +273,7 @@ data class LlmConversation(
         put("id", id); put("title", title); put("modelId", modelId); put("thinking", thinking)
         put("createdAt", createdAt); put("updatedAt", updatedAt)
         if (!systemPrompt.isNullOrBlank()) put("systemPrompt", systemPrompt)
+        if (pinned) put("pinned", true)
         put("messages", JSONArray().apply { messages.forEach { put(it.toJson()) } })
     }
 
@@ -306,7 +308,8 @@ data class LlmConversation(
                 (0 until array.length()).map { LlmMessage.fromJson(array.getJSONObject(it)) }
             },
             createdAt = json.optLong("createdAt"), updatedAt = json.optLong("updatedAt"),
-            systemPrompt = json.optString("systemPrompt").takeIf { it.isNotBlank() }?.take(MAX_SYSTEM_PROMPT_CHARS)
+            systemPrompt = json.optString("systemPrompt").takeIf { it.isNotBlank() }?.take(MAX_SYSTEM_PROMPT_CHARS),
+            pinned = json.optBoolean("pinned", false)
         )
     }
 }

@@ -78,4 +78,19 @@ class LlmChatArchiveTest {
         val inherited = conversation.copy(systemPrompt = null)
         assertEquals("Global fallback", inherited.effectiveSystemPrompt("Global fallback"))
     }
+
+    @Test
+    fun pinnedFlagRoundTripsAndDefaultsFalseForLegacyArchives() {
+        val pinnedConv = LlmConversation(id = "p1", title = "置顶会话", modelId = "qwen35-0.8b", pinned = true)
+        val normalConv = LlmConversation(id = "n1", title = "普通会话", modelId = "qwen35-0.8b", pinned = false)
+        val snapshot = LlmChatSnapshot(listOf(pinnedConv, normalConv), "p1")
+        val json = LlmChatArchive.serialize(snapshot)
+        val restored = LlmChatArchive.parse(json)
+        assertTrue(restored.conversations.first { it.id == "p1" }.pinned)
+        assertEquals(false, restored.conversations.first { it.id == "n1" }.pinned)
+
+        val legacyJson = """{"schemaVersion":1,"selectedId":"legacy","conversations":[{"id":"legacy","title":"Legacy","modelId":"qwen35-0.8b","thinking":false,"createdAt":1,"updatedAt":2,"messages":[]}]}"""
+        val legacyRestored = LlmChatArchive.parse(legacyJson)
+        assertEquals(false, legacyRestored.conversations.single().pinned)
+    }
 }
