@@ -259,6 +259,8 @@ fun LlmChatScreen(
         onMenu = onMenu,
         onSubtitleClick = { if (!state.busy) picking = true },
         subtitleDropdownCue = true,
+        menuAnchor = SpotlightAnchor.MenuButton,
+        headerAnchor = SpotlightAnchor.ChatModelHeader,
         actions = {
             if (conversation != null && conversation.messages.isNotEmpty() && !state.busy) {
                 Box {
@@ -305,7 +307,11 @@ fun LlmChatScreen(
                 }
             }
             if (transcribeViewModel != null && speechViewModel != null) {
-                IconButton(onClick = { showLiveCall = true }, enabled = !state.busy, modifier = Modifier.width(42.dp).height(48.dp)) {
+                IconButton(
+                    onClick = { showLiveCall = true },
+                    enabled = !state.busy,
+                    modifier = Modifier.width(42.dp).height(48.dp).spotlightAnchor(SpotlightAnchor.ChatVoiceCall)
+                ) {
                     Icon(
                         Icons.Outlined.Call,
                         tr(R.string.live_call_title),
@@ -315,7 +321,11 @@ fun LlmChatScreen(
                 }
             }
             val hasCustomPrompt = !conversation?.systemPrompt.isNullOrBlank()
-            IconButton(onClick = { editingSystemPrompt = true }, enabled = !state.busy, modifier = Modifier.width(42.dp).height(48.dp)) {
+            IconButton(
+                onClick = { editingSystemPrompt = true },
+                enabled = !state.busy,
+                modifier = Modifier.width(42.dp).height(48.dp).spotlightAnchor(SpotlightAnchor.ChatSystemPrompt)
+            ) {
                 Box(
                     Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (hasCustomPrompt) OmniColors.AccentSoft else Color.Transparent),
@@ -328,7 +338,11 @@ fun LlmChatScreen(
                     )
                 }
             }
-            IconButton(onClick = { viewModel.setThinking(!thinking) }, enabled = !state.busy, modifier = Modifier.width(42.dp).height(48.dp)) {
+            IconButton(
+                onClick = { viewModel.setThinking(!thinking) },
+                enabled = !state.busy,
+                modifier = Modifier.width(42.dp).height(48.dp).spotlightAnchor(SpotlightAnchor.ChatDeepThinking)
+            ) {
                 Box(
                     Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (thinking) OmniColors.AccentSoft else Color.Transparent),
@@ -388,60 +402,70 @@ fun LlmChatScreen(
                 onValueChange = viewModel::updateDraft,
                 placeholder = tr(R.string.chat_input_placeholder),
                 onSend = viewModel::send,
+                modifier = Modifier.spotlightAnchor(SpotlightAnchor.ChatComposer),
                 sendEnabled = !state.busy && (state.draft.isNotBlank() || attachedImg != null),
                 running = running,
                 onStop = viewModel::cancel,
                 enabled = state.ready,
                 status = status,
                 tools = {
-                    ComposerChip(
-                        label = "",
-                        onClick = { imagePicker.launch(arrayOf("image/*")) },
-                        icon = Icons.Outlined.AddPhotoAlternate,
-                        enabled = !state.busy,
-                        selected = attachedImg != null,
-                        contentDescription = tr(R.string.chat_attach_image)
-                    )
-                    ComposerChip(
-                        label = "",
-                        onClick = {
-                            docPicker.launch(
-                                arrayOf(
-                                    "text/plain",
-                                    "text/markdown",
-                                    "text/html",
-                                    "text/csv",
-                                    "application/pdf",
-                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                    "application/json"
-                                )
-                            )
-                        },
-                        icon = Icons.Outlined.Description,
-                        enabled = !state.busy && !state.documentLoading,
-                        selected = attachedDoc != null,
-                        contentDescription = tr(R.string.chat_attach_doc)
-                    )
-                    ComposerChip(
-                        label = state.selectedKnowledgeBaseName?.take(10).orEmpty(),
-                        onClick = { pickingKb = true },
-                        icon = Icons.AutoMirrored.Outlined.LibraryBooks,
-                        enabled = !state.busy,
-                        selected = state.selectedKnowledgeBaseId != null,
-                        contentDescription = tr(R.string.nav_knowledge_base)
-                    )
-                    if (transcribeViewModel != null) {
-                        val isRec = asrState?.isRecording == true
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.spotlightAnchor(SpotlightAnchor.ChatComposerTools)
+                    ) {
                         ComposerChip(
-                            label = if (isRec) "${asrState?.recordingSec ?: 0}s" else if (dictatingBusy) "…" else "",
-                            onClick = { toggleVoiceDictation() },
-                            icon = if (isRec) Icons.Outlined.Stop else Icons.Outlined.Mic,
-                            enabled = !state.busy && !dictatingBusy,
-                            selected = isRec,
-                            contentDescription = tr(R.string.chat_voice_input)
+                            label = "",
+                            onClick = { imagePicker.launch(arrayOf("image/*")) },
+                            icon = Icons.Outlined.AddPhotoAlternate,
+                            enabled = !state.busy,
+                            selected = attachedImg != null,
+                            contentDescription = tr(R.string.chat_attach_image)
                         )
+                        ComposerChip(
+                            label = "",
+                            onClick = {
+                                docPicker.launch(
+                                    arrayOf(
+                                        "text/plain",
+                                        "text/markdown",
+                                        "text/html",
+                                        "text/csv",
+                                        "application/pdf",
+                                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                        "application/json"
+                                    )
+                                )
+                            },
+                            icon = Icons.Outlined.Description,
+                            enabled = !state.busy && !state.documentLoading,
+                            selected = attachedDoc != null,
+                            contentDescription = tr(R.string.chat_attach_doc)
+                        )
+                        ComposerChip(
+                            label = state.selectedKnowledgeBaseName?.take(10).orEmpty(),
+                            onClick = { pickingKb = true },
+                            icon = Icons.AutoMirrored.Outlined.LibraryBooks,
+                            enabled = !state.busy,
+                            selected = state.selectedKnowledgeBaseId != null,
+                            contentDescription = tr(R.string.nav_knowledge_base)
+                        )
+                        if (transcribeViewModel != null) {
+                            val isRec = asrState?.isRecording == true
+                            ComposerChip(
+                                label = if (isRec) "${asrState?.recordingSec ?: 0}s" else if (dictatingBusy) "…" else "",
+                                onClick = { toggleVoiceDictation() },
+                                icon = if (isRec) Icons.Outlined.Stop else Icons.Outlined.Mic,
+                                enabled = !state.busy && !dictatingBusy,
+                                selected = isRec,
+                                contentDescription = tr(R.string.chat_voice_input)
+                            )
+                        }
                     }
-                    ModelChip(modelName, enabled = !state.busy) { picking = true }
+                    ModelChip(
+                        name = modelName,
+                        enabled = !state.busy,
+                        modifier = Modifier.spotlightAnchor(SpotlightAnchor.ChatComposerModelChip)
+                    ) { picking = true }
                 }
             )
         }
@@ -934,13 +958,13 @@ private fun AttachedDocumentBar(
 }
 
 @Composable
-private fun ModelChip(name: String, enabled: Boolean, onClick: () -> Unit) {
+private fun ModelChip(name: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(10.dp),
         color = Color.Transparent,
-        modifier = Modifier.heightIn(min = 40.dp)
+        modifier = modifier.heightIn(min = 40.dp)
     ) {
         Row(Modifier.padding(start = 10.dp, end = 6.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(

@@ -76,6 +76,7 @@ fun KnowledgeBasePage(
         title = tr(R.string.nav_knowledge_base),
         subtitle = state.activeEmbeddingModel?.name ?: tr(R.string.kb_lexical_mode_subtitle),
         onMenu = onMenu,
+        actionsAnchor = SpotlightAnchor.KnowledgeBaseAdd,
         actions = {
             IconButton(onClick = { showCreateDialog = true }, enabled = !busy, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.Add, tr(R.string.kb_create_title), tint = OmniColors.Ink)

@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -244,6 +245,14 @@ fun ModelsPage(
     }
 
     var tab by rememberSaveable { mutableStateOf(ModelsPageTab.Installed) }
+    val modelsListState = rememberLazyListState()
+    val spotlightAnchorNow = LocalSpotlightController.current?.currentStep?.anchor
+    LaunchedEffect(spotlightAnchorNow) {
+        if (spotlightAnchorNow == SpotlightAnchor.ModelsOverview) {
+            tab = ModelsPageTab.Installed
+            modelsListState.scrollToItem(0)
+        }
+    }
     var localFilter by rememberSaveable { mutableStateOf(LocalModelFilter.All) }
     var benchmarkModality by rememberSaveable { mutableStateOf(BenchmarkModality.Chat) }
     var refSource by rememberSaveable { mutableStateOf(ReferenceSourceTab.ArtificialAnalysis) }
@@ -350,6 +359,7 @@ fun ModelsPage(
         title = tr(R.string.nav_models),
         subtitle = tr(R.string.models_source_subtitle, sourceDisplayName),
         onMenu = onMenu,
+        actionsAnchor = SpotlightAnchor.ModelsMirrorAction,
         actions = {
             TextButton(onClick = { showMirrorSheet = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Icon(Icons.Outlined.Language, null, tint = OmniColors.Accent, modifier = Modifier.size(18.dp))
@@ -360,6 +370,7 @@ fun ModelsPage(
     ) { padding ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
+                state = modelsListState,
                 modifier = Modifier.widthIn(max = ContentMaxWidth).fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
@@ -369,7 +380,10 @@ fun ModelsPage(
                 )
             ) {
                 item(key = "page-tabs") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().spotlightAnchor(SpotlightAnchor.ModelsOverview),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         OmniTabs(
                             items = ModelsPageTab.entries,
                             selected = tab,

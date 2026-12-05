@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,7 @@ import com.tiggy.qwenimage.data.HubModelType
 import com.tiggy.qwenimage.data.OnboardingPreferences
 import com.tiggy.qwenimage.data.TaskDomain
 import com.tiggy.qwenimage.data.formatBytesCompact
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -96,19 +98,21 @@ fun QwenApp(
     val transcribeState by transcribeViewModel.state.collectAsStateWithLifecycle()
     val ocrState by ocrViewModel.state.collectAsStateWithLifecycle()
     val enhanceState by imageEnhanceViewModel.state.collectAsStateWithLifecycle()
-    val hubState by hubViewModel.state.collectAsStateWithLifecycle()
     val updateState by AppUpdateManager.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val appVersion = remember(context) { AppUpdateManager.currentAppVersion(context) }
     var page by rememberSaveable { mutableStateOf(AppPage.Workspace) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
     var showModeSheet by remember { mutableStateOf(false) }
-    var showOnboarding by rememberSaveable { mutableStateOf(!OnboardingPreferences.hasCompleted(context)) }
-    var onboardingFromSettings by rememberSaveable { mutableStateOf(false) }
+    val spotlight = remember { SpotlightController() }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         AppUpdateManager.autoCheckOnce(context)
+        if (!OnboardingPreferences.hasCompleted(context)) {
+            delay(350L)
+            spotlight.start(fromSettings = false)
+        }
     }
 
     val activity = WorkspaceActivity(buildSet {
@@ -126,10 +130,23 @@ fun QwenApp(
         }
     })
 
+    CompositionLocalProvider(LocalSpotlightController provides spotlight) {
     BoxWithConstraints(Modifier.fillMaxSize().background(OmniColors.Background)) {
         val wide = maxWidth >= 840.dp
         val drawer = rememberDrawerState(DrawerValue.Closed)
         val openMenu: (() -> Unit)? = if (wide) null else ({ scope.launch { drawer.open() } })
+        LaunchedEffect(spotlight, wide) {
+            spotlight.onFinished = { fromSettings ->
+                OnboardingPreferences.markCompleted(context)
+                scope.launch {
+                    if (!wide && drawer.isOpen) drawer.close()
+                    if (!fromSettings) {
+                        viewModel.setDomain(AppDomain.Conversation)
+                        page = AppPage.Workspace
+                    }
+                }
+            }
+        }
         val sidebar = @Composable {
             OmniSidebar(
                 domain = state.domain,
@@ -166,13 +183,13 @@ fun QwenApp(
                 onPage = { page = it },
                 onSwitchMode = { showModeSheet = true },
                 onOpenGuide = {
-                    onboardingFromSettings = true
-                    showOnboarding = true
+                    showModeSheet = false
+                    spotlight.start(fromSettings = true)
                 }
             )
         }
-        BackHandler(enabled = !wide && drawer.isOpen) { scope.launch { drawer.close() } }
-        BackHandler(enabled = page != AppPage.Workspace && !drawer.isOpen) { page = AppPage.Workspace }
+        BackHandler(enabled = !wide && drawer.isOpen && !spotlight.active) { scope.launch { drawer.close() } }
+        BackHandler(enabled = page != AppPage.Workspace && !drawer.isOpen && !spotlight.active) { page = AppPage.Workspace }
         if (wide) {
             Row(Modifier.fillMaxSize()) {
                 sidebar()
@@ -182,6 +199,7 @@ fun QwenApp(
         } else {
             ModalNavigationDrawer(
                 drawerState = drawer,
+                gesturesEnabled = !spotlight.active,
                 scrimColor = LocalOmniPalette.current.scrim,
                 drawerContent = {
                     ModalDrawerSheet(
@@ -193,23 +211,48 @@ fun QwenApp(
                 }
             ) { destination() }
         }
-        if (showOnboarding) {
-            OnboardingGuideOverlay(
-                deviceHardware = hubState.deviceHardware,
-                openedFromSettings = onboardingFromSettings,
-                onFinish = {
-                    OnboardingPreferences.markCompleted(context)
-                    showOnboarding = false
-                    onboardingFromSettings = false
-                },
-                onOpenModels = {
-                    OnboardingPreferences.markCompleted(context)
-                    showOnboarding = false
-                    onboardingFromSettings = false
-                    page = AppPage.Models
+        if (spotlight.active) {
+            SpotlightGuideOverlay(
+                controller = spotlight,
+                onPrepareDestination = { dest ->
+                    when (dest) {
+                        SpotlightDestination.Chat -> {
+                            viewModel.setDomain(AppDomain.Conversation)
+                            page = AppPage.Workspace
+                            if (!wide && drawer.isOpen) drawer.close()
+                        }
+                        SpotlightDestination.Sidebar, SpotlightDestination.SidebarModesExpanded -> {
+                            viewModel.setDomain(AppDomain.Conversation)
+                            page = AppPage.Workspace
+                            if (!wide && !drawer.isOpen) drawer.open()
+                        }
+                        SpotlightDestination.Image -> {
+                            if (!wide && drawer.isOpen) drawer.close()
+                            viewModel.setDomain(AppDomain.ImageStudio)
+                            page = AppPage.Workspace
+                        }
+                        SpotlightDestination.Ocr -> {
+                            if (!wide && drawer.isOpen) drawer.close()
+                            viewModel.setDomain(AppDomain.OcrStudio)
+                            page = AppPage.Workspace
+                        }
+                        SpotlightDestination.KnowledgeBase -> {
+                            if (!wide && drawer.isOpen) drawer.close()
+                            page = AppPage.KnowledgeBase
+                        }
+                        SpotlightDestination.Models -> {
+                            if (!wide && drawer.isOpen) drawer.close()
+                            page = AppPage.Models
+                        }
+                        SpotlightDestination.Settings -> {
+                            if (!wide && drawer.isOpen) drawer.close()
+                            page = AppPage.Settings
+                        }
+                    }
                 }
             )
         }
+    }
     }
 
     state.alert?.let { message ->

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -114,6 +115,21 @@ fun SettingsPage(
     val speechState by speechViewModel.state.collectAsStateWithLifecycle()
     val appLanguage = LocalAppLanguage.current
     var activeTab by rememberSaveable { mutableStateOf(SettingsTab.General) }
+    val settingsListState = rememberLazyListState()
+    val spotlightAnchorNow = LocalSpotlightController.current?.currentStep?.anchor
+    LaunchedEffect(spotlightAnchorNow) {
+        when (spotlightAnchorNow) {
+            SpotlightAnchor.SettingsTabs -> {
+                activeTab = SettingsTab.General
+                settingsListState.scrollToItem(0)
+            }
+            SpotlightAnchor.SettingsGuideReplay -> {
+                activeTab = SettingsTab.General
+                settingsListState.animateScrollToItem(2)
+            }
+            else -> Unit
+        }
+    }
     var showMirrorSheet by remember { mutableStateOf(false) }
     var showStorageSheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
@@ -172,7 +188,7 @@ fun SettingsPage(
             ) {
                 // Paged category tabs (prevents endless vertical scrolling)
                 LazyRow(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().spotlightAnchor(SpotlightAnchor.SettingsTabs).padding(vertical = 8.dp),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -196,6 +212,7 @@ fun SettingsPage(
                 HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line)
 
                 LazyColumn(
+                    state = settingsListState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
@@ -282,6 +299,7 @@ fun SettingsPage(
                                 SettingRow(
                                     title = tr(R.string.settings_onboarding_guide),
                                     detail = tr(R.string.settings_onboarding_guide_detail),
+                                    modifier = Modifier.spotlightAnchor(SpotlightAnchor.SettingsGuideReplay),
                                     onClick = onOpenGuide,
                                     trailing = {
                                         TextButton(onClick = onOpenGuide) {

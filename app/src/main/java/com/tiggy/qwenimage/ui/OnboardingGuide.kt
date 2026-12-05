@@ -1,504 +1,537 @@
 package com.tiggy.qwenimage.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Smartphone
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tiggy.qwenimage.R
-import com.tiggy.qwenimage.data.AppDomain
-import com.tiggy.qwenimage.data.DeviceHardwareSnapshot
-import kotlinx.coroutines.launch
-
-private const val GUIDE_PAGE_COUNT = 4
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlin.math.roundToInt
 
 /**
- * Calm, practical 4-page getting-started guide shown automatically on first launch and
- * re-openable anytime from Settings -> General.
+ * Coordinates the interactive on-screen spotlight walkthrough across Omni Pocket's live UI.
+ * Real controls attach [Modifier.spotlightAnchor] so bounds are measured in-place without
+ * introducing extra recompositions during layout passes.
+ */
+class SpotlightController(
+    val steps: List<SpotlightStepSpec> = SpotlightGeometry.DefaultSteps
+) {
+    var active by mutableStateOf(false)
+        private set
+    var stepIndex by mutableIntStateOf(0)
+        private set
+    var travelDirection by mutableIntStateOf(1)
+        private set
+    var openedFromSettings by mutableStateOf(false)
+        private set
+
+    var onFinished: (openedFromSettings: Boolean) -> Unit = {}
+
+    val currentStep: SpotlightStepSpec?
+        get() = if (active) steps.getOrNull(stepIndex) else null
+
+    private val anchors = HashMap<SpotlightAnchor, Pair<Any, Rect>>()
+
+    fun register(anchor: SpotlightAnchor, token: Any, boundsInRoot: Rect) {
+        anchors[anchor] = token to boundsInRoot
+    }
+
+    fun unregister(anchor: SpotlightAnchor, token: Any) {
+        if (anchors[anchor]?.first === token) anchors.remove(anchor)
+    }
+
+    fun boundsOf(anchor: SpotlightAnchor): Rect? = anchors[anchor]?.second
+
+    fun start(fromSettings: Boolean = false) {
+        openedFromSettings = fromSettings
+        travelDirection = 1
+        stepIndex = 0
+        active = true
+    }
+
+    fun next() {
+        travelDirection = 1
+        val nextIdx = SpotlightGeometry.nextIndex(stepIndex, steps.size)
+        if (nextIdx != null) stepIndex = nextIdx else finish()
+    }
+
+    fun back() {
+        travelDirection = -1
+        val prevIdx = SpotlightGeometry.prevIndex(stepIndex)
+        if (prevIdx != null) stepIndex = prevIdx else finish()
+    }
+
+    fun skipMissing() {
+        val nextIdx = SpotlightGeometry.skipMissingIndex(stepIndex, travelDirection, steps.size)
+        if (nextIdx != null) {
+            stepIndex = nextIdx
+        } else {
+            finish()
+        }
+    }
+
+    fun finish() {
+        if (!active) return
+        val fromSettings = openedFromSettings
+        active = false
+        openedFromSettings = false
+        onFinished(fromSettings)
+    }
+}
+
+val LocalSpotlightController = staticCompositionLocalOf<SpotlightController?> { null }
+
+/**
+ * Registers a live UI node as a spotlight target and requests bring-into-view when active.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.spotlightAnchor(anchor: SpotlightAnchor): Modifier {
+    val controller = LocalSpotlightController.current ?: return this
+    val token = remember { Any() }
+    DisposableEffect(controller, anchor) {
+        onDispose { controller.unregister(anchor, token) }
+    }
+    val requester = remember { BringIntoViewRequester() }
+    val sizeHolder = remember { IntArray(2) }
+    val isCurrent = controller.currentStep?.anchor == anchor
+    val extraMarginPx = with(LocalDensity.current) { 96.dp.toPx() }
+    LaunchedEffect(isCurrent) {
+        if (!isCurrent) return@LaunchedEffect
+        delay(120L)
+        try {
+            requester.bringIntoView(
+                Rect(
+                    left = 0f,
+                    top = -extraMarginPx,
+                    right = sizeHolder[0].toFloat(),
+                    bottom = sizeHolder[1].toFloat() + extraMarginPx
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+        }
+    }
+    return this
+        .bringIntoViewRequester(requester)
+        .onGloballyPositioned { coords ->
+            sizeHolder[0] = coords.size.width
+            sizeHolder[1] = coords.size.height
+            controller.register(anchor, token, coords.boundsInRoot())
+        }
+}
+
+@StringRes
+private fun SpotlightAnchor.titleRes(): Int = when (this) {
+    SpotlightAnchor.MenuButton -> R.string.tour_menu_title
+    SpotlightAnchor.ChatModelHeader -> R.string.tour_chat_model_title
+    SpotlightAnchor.ChatVoiceCall -> R.string.tour_chat_call_title
+    SpotlightAnchor.ChatSystemPrompt -> R.string.tour_chat_prompt_title
+    SpotlightAnchor.ChatDeepThinking -> R.string.tour_chat_think_title
+    SpotlightAnchor.ChatComposer -> R.string.tour_chat_composer_title
+    SpotlightAnchor.ChatComposerTools -> R.string.tour_chat_tools_title
+    SpotlightAnchor.ChatComposerModelChip -> R.string.tour_chat_model_chip_title
+    SpotlightAnchor.SidebarTopControls -> R.string.tour_sidebar_top_title
+    SpotlightAnchor.SidebarModeSwitcher -> R.string.tour_sidebar_modes_title
+    SpotlightAnchor.SidebarConversations -> R.string.tour_sidebar_chats_title
+    SpotlightAnchor.SidebarBottomDock -> R.string.tour_sidebar_dock_title
+    SpotlightAnchor.WorkspaceModeTitle -> R.string.tour_workspace_title_title
+    SpotlightAnchor.ImageEnhanceAction -> R.string.tour_image_enhance_title
+    SpotlightAnchor.OcrControls -> R.string.tour_ocr_controls_title
+    SpotlightAnchor.KnowledgeBaseAdd -> R.string.tour_kb_add_title
+    SpotlightAnchor.ModelsOverview -> R.string.tour_models_title
+    SpotlightAnchor.ModelsMirrorAction -> R.string.tour_models_mirror_title
+    SpotlightAnchor.SettingsTabs -> R.string.tour_settings_tabs_title
+    SpotlightAnchor.SettingsGuideReplay -> R.string.tour_settings_replay_title
+}
+
+@StringRes
+private fun SpotlightAnchor.bodyRes(): Int = when (this) {
+    SpotlightAnchor.MenuButton -> R.string.tour_menu_body
+    SpotlightAnchor.ChatModelHeader -> R.string.tour_chat_model_body
+    SpotlightAnchor.ChatVoiceCall -> R.string.tour_chat_call_body
+    SpotlightAnchor.ChatSystemPrompt -> R.string.tour_chat_prompt_body
+    SpotlightAnchor.ChatDeepThinking -> R.string.tour_chat_think_body
+    SpotlightAnchor.ChatComposer -> R.string.tour_chat_composer_body
+    SpotlightAnchor.ChatComposerTools -> R.string.tour_chat_tools_body
+    SpotlightAnchor.ChatComposerModelChip -> R.string.tour_chat_model_chip_body
+    SpotlightAnchor.SidebarTopControls -> R.string.tour_sidebar_top_body
+    SpotlightAnchor.SidebarModeSwitcher -> R.string.tour_sidebar_modes_body
+    SpotlightAnchor.SidebarConversations -> R.string.tour_sidebar_chats_body
+    SpotlightAnchor.SidebarBottomDock -> R.string.tour_sidebar_dock_body
+    SpotlightAnchor.WorkspaceModeTitle -> R.string.tour_workspace_title_body
+    SpotlightAnchor.ImageEnhanceAction -> R.string.tour_image_enhance_body
+    SpotlightAnchor.OcrControls -> R.string.tour_ocr_controls_body
+    SpotlightAnchor.KnowledgeBaseAdd -> R.string.tour_kb_add_body
+    SpotlightAnchor.ModelsOverview -> R.string.tour_models_body
+    SpotlightAnchor.ModelsMirrorAction -> R.string.tour_models_mirror_body
+    SpotlightAnchor.SettingsTabs -> R.string.tour_settings_tabs_body
+    SpotlightAnchor.SettingsGuideReplay -> R.string.tour_settings_replay_body
+}
+
+/**
+ * Top-level spotlight overlay rendered inside the main edge-to-edge Activity window so coordinates
+ * match every screen, drawer, and toolbar pixel-for-pixel.
  */
 @Composable
-fun OnboardingGuideOverlay(
-    deviceHardware: DeviceHardwareSnapshot?,
-    openedFromSettings: Boolean,
-    onFinish: () -> Unit,
-    onOpenModels: () -> Unit
+fun SpotlightGuideOverlay(
+    controller: SpotlightController,
+    onPrepareDestination: suspend (SpotlightDestination) -> Unit
 ) {
-    val pagerState = rememberPagerState(pageCount = { GUIDE_PAGE_COUNT })
-    val scope = rememberCoroutineScope()
+    val step = controller.currentStep ?: return
+    val density = LocalDensity.current
+    val layoutDir = LocalLayoutDirection.current
+    val focusManager = LocalFocusManager.current
+    val palette = LocalOmniPalette.current
+    val safeInsets = WindowInsets.safeDrawing
 
-    BackHandler(onBack = onFinish)
+    var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    var cardSize by remember { mutableStateOf(IntSize.Zero) }
+    var settledCutout by remember { mutableStateOf<SpotlightBox?>(null) }
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = OmniColors.Background
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            Column(
-                Modifier
-                    .widthIn(max = ContentMaxWidth)
-                    .fillMaxSize()
-            ) {
-                // Top step header + Skip/Close
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        tr(R.string.guide_step_fmt, pagerState.currentPage + 1, GUIDE_PAGE_COUNT),
-                        color = OmniColors.Dim,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    Spacer(Modifier.weight(1f))
-                    val showTopRightAction = openedFromSettings || pagerState.currentPage < GUIDE_PAGE_COUNT - 1
-                    if (showTopRightAction) {
-                        TextButton(onClick = onFinish) {
-                            Text(
-                                if (openedFromSettings) tr(R.string.common_close) else tr(R.string.guide_skip),
-                                color = OmniColors.Muted
+    val cutoutAnim = remember { Animatable(Rect.Zero, Rect.VectorConverter) }
+    val cornerRadiusPx by animateFloatAsState(
+        targetValue = with(density) { step.cornerRadiusDp.dp.toPx() },
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
+        label = "spotlight-corner"
+    )
+    val padPx = with(density) { 5.dp.toPx() }
+    val edgeInsetPx = with(density) { 5.dp.toPx() }
+    val cardGapPx = with(density) { 14.dp.toPx() }
+    val cardMarginPx = with(density) { 16.dp.toPx() }
+    val compactPhoneThresholdPx = with(density) { 600.dp.toPx() }
+
+    BackHandler(enabled = controller.active) {
+        if (controller.stepIndex > 0) controller.back() else controller.finish()
+    }
+
+    LaunchedEffect(controller.active, controller.stepIndex, viewportSize) {
+        if (!controller.active) return@LaunchedEffect
+        focusManager.clearFocus(force = true)
+        onPrepareDestination(step.destination)
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return@LaunchedEffect
+
+        val viewW = viewportSize.width.toFloat()
+        val viewH = viewportSize.height.toFloat()
+        val maxHeightPx = step.maxCutoutHeightDp?.let { with(density) { it.dp.toPx() } }
+
+        var previous: SpotlightBox? = null
+        var stableTicks = 0
+        var elapsed = 0L
+        val pollMs = 45L
+        val timeoutMs = 1_300L
+        while (isActive && elapsed <= timeoutMs) {
+            val raw = controller.boundsOf(step.anchor)
+            if (raw != null) {
+                val local = SpotlightBox(
+                    left = raw.left - overlayOrigin.x,
+                    top = raw.top - overlayOrigin.y,
+                    right = raw.right - overlayOrigin.x,
+                    bottom = raw.bottom - overlayOrigin.y
+                )
+                if (SpotlightGeometry.isUsable(local, viewW, viewH)) {
+                    val expanded = SpotlightGeometry.expandCutout(local, padPx, viewW, viewH, maxHeightPx, edgeInsetPx)
+                    if (previous != null && SpotlightGeometry.hasSettled(previous, expanded)) {
+                        stableTicks++
+                    } else {
+                        stableTicks = 0
+                    }
+                    previous = expanded
+                    if (stableTicks >= 2) {
+                        settledCutout = expanded
+                        val targetRect = Rect(expanded.left, expanded.top, expanded.right, expanded.bottom)
+                        if (cutoutAnim.value == Rect.Zero) {
+                            cutoutAnim.snapTo(targetRect)
+                        } else {
+                            cutoutAnim.animateTo(
+                                targetValue = targetRect,
+                                animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
                             )
                         }
+                        return@LaunchedEffect
                     }
                 }
+            }
+            delay(pollMs)
+            elapsed += pollMs
+        }
+        // Fallback: if measured once use it, otherwise gracefully skip missing target (e.g. wide tablet menu).
+        val last = previous
+        if (last != null) {
+            settledCutout = last
+            val targetRect = Rect(last.left, last.top, last.right, last.bottom)
+            if (cutoutAnim.value == Rect.Zero) cutoutAnim.snapTo(targetRect) else cutoutAnim.animateTo(targetRect)
+        } else {
+            controller.skipMissing()
+        }
+    }
 
-                // Swipeable pages
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                ) { pageIndex ->
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        when (pageIndex) {
-                            0 -> GuideWelcomePage()
-                            1 -> GuideModelsPage(deviceHardware)
-                            2 -> GuideNavigationPage()
-                            else -> GuideTipsPage()
-                        }
-                        Spacer(Modifier.height(12.dp))
+    val scrimColor = Color.Black.copy(alpha = if (palette.dark) 0.70f else 0.56f)
+    val accentColor = OmniColors.Accent
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                overlayOrigin = coords.positionInRoot()
+            }
+            .onSizeChanged { viewportSize = it }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        event.changes.forEach { it.consume() }
                     }
                 }
+            }
+    ) {
+        val cutout = cutoutAnim.value
+        val hasCutout = settledCutout != null && cutout.width > 4f && cutout.height > 4f
 
-                HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line)
+        // Full-screen dim scrim with animated rounded spotlight cutout + crisp hairline highlight ring
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        ) {
+            drawRect(scrimColor)
+            if (hasCutout) {
+                val radius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                val topLeft = Offset(cutout.left, cutout.top)
+                val size = Size(cutout.width, cutout.height)
+                drawRoundRect(
+                    color = Color.Transparent,
+                    topLeft = topLeft,
+                    size = size,
+                    cornerRadius = radius,
+                    blendMode = BlendMode.Clear
+                )
+                val outerExpand = 3.dp.toPx()
+                drawRoundRect(
+                    color = accentColor.copy(alpha = 0.24f),
+                    topLeft = Offset(cutout.left - outerExpand, cutout.top - outerExpand),
+                    size = Size(cutout.width + outerExpand * 2f, cutout.height + outerExpand * 2f),
+                    cornerRadius = CornerRadius(cornerRadiusPx + outerExpand, cornerRadiusPx + outerExpand),
+                    style = Stroke(width = 3.dp.toPx())
+                )
+                drawRoundRect(
+                    color = accentColor,
+                    topLeft = topLeft,
+                    size = size,
+                    cornerRadius = radius,
+                    style = Stroke(width = 1.75.dp.toPx())
+                )
+            }
+        }
 
-                // Footer: dot indicators + Back / Next / Finish actions
+        // Floating explanation card automatically placed above or below the highlighted UI control
+        if (hasCutout && viewportSize.width > 0 && viewportSize.height > 0) {
+            val safeLeft = safeInsets.getLeft(density, layoutDir).toFloat() + cardMarginPx
+            val safeTop = safeInsets.getTop(density).toFloat() + cardMarginPx
+            val safeRight = viewportSize.width.toFloat() - safeInsets.getRight(density, layoutDir).toFloat() - cardMarginPx
+            val safeBottom = viewportSize.height.toFloat() - safeInsets.getBottom(density).toFloat() - cardMarginPx
+            val activeBox = settledCutout!!
+            val fallbackCardW = minOf(with(density) { 332.dp.toPx() }, (safeRight - safeLeft).coerceAtLeast(180f))
+            val fallbackCardH = with(density) { 176.dp.toPx() }
+            val effectiveW = if (cardSize.width > 0) cardSize.width.toFloat() else fallbackCardW
+            val effectiveH = if (cardSize.height > 0) cardSize.height.toFloat() else fallbackCardH
+            val targetPos = SpotlightGeometry.placeCard(
+                cutout = activeBox,
+                cardW = effectiveW,
+                cardH = effectiveH,
+                safeLeft = safeLeft,
+                safeTop = safeTop,
+                safeRight = safeRight,
+                safeBottom = safeBottom,
+                gapPx = cardGapPx,
+                centerHorizontally = viewportSize.width.toFloat() < compactPhoneThresholdPx
+            )
+            val animatedOffset by animateIntOffsetAsState(
+                targetValue = IntOffset(targetPos.x.roundToInt(), targetPos.y.roundToInt()),
+                animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow),
+                label = "spotlight-card-offset"
+            )
+
+            val availableCardWidthDp = with(density) {
+                (safeRight - safeLeft).coerceAtLeast(180f).coerceAtMost(336.dp.toPx()).toDp()
+            }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = OmniColors.Raised,
+                border = BorderStroke(0.6.dp, OmniColors.Line),
+                shadowElevation = if (palette.dark) 12.dp else 16.dp,
+                modifier = Modifier
+                    .offset { animatedOffset }
+                    .width(availableCardWidthDp)
+                    .onSizeChanged { cardSize = it }
+            ) {
+                val isFirst = controller.stepIndex == 0
+                val isLast = controller.stepIndex >= controller.steps.lastIndex
                 Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        repeat(GUIDE_PAGE_COUNT) { idx ->
-                            val current = pagerState.currentPage == idx
-                            Box(
-                                Modifier
-                                    .padding(horizontal = 4.dp)
-                                    .height(6.dp)
-                                    .width(if (current) 20.dp else 6.dp)
-                                    .clip(CircleShape)
-                                    .background(if (current) OmniColors.Accent else OmniColors.Line)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = OmniColors.AccentSoft
+                        ) {
+                            Text(
+                                text = tr(R.string.guide_step_fmt, controller.stepIndex + 1, controller.steps.size),
+                                color = OmniColors.Accent,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (!isLast) {
+                            TextButton(
+                                onClick = controller::finish,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.heightIn(min = 32.dp)
+                            ) {
+                                Text(
+                                    tr(R.string.guide_skip),
+                                    color = OmniColors.Muted,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                    }
+
+                    AnimatedContent(
+                        targetState = step.anchor,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "spotlight-step-copy"
+                    ) { anchor ->
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(
+                                text = tr(anchor.titleRes()),
+                                color = OmniColors.Ink,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = tr(anchor.bodyRes()),
+                                color = OmniColors.Muted,
+                                style = MaterialTheme.typography.bodySmall,
+                                lineHeight = 19.sp
                             )
                         }
                     }
 
-                    val isFirst = pagerState.currentPage == 0
-                    val isLast = pagerState.currentPage == GUIDE_PAGE_COUNT - 1
                     Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (!isFirst) {
                             OutlinedButton(
-                                onClick = {
-                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                                },
-                                shape = RoundedCornerShape(12.dp),
+                                onClick = controller::back,
+                                shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(0.5.dp, OmniColors.Line),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                modifier = Modifier.heightIn(min = 46.dp)
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                modifier = Modifier.heightIn(min = 38.dp)
                             ) {
-                                Text(tr(R.string.guide_prev), color = OmniColors.Ink, maxLines = 1)
+                                Text(tr(R.string.guide_prev), color = OmniColors.Ink, style = MaterialTheme.typography.labelLarge)
                             }
                         }
-                        if (isLast) {
-                            OutlinedButton(
-                                onClick = onOpenModels,
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(0.5.dp, OmniColors.Line),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                modifier = Modifier.weight(1f).heightIn(min = 46.dp)
-                            ) {
-                                Text(
-                                    tr(R.string.guide_browse_models),
-                                    color = OmniColors.Ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Button(
-                                onClick = onFinish,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = OmniColors.Accent,
-                                    contentColor = OmniColors.OnAccent
-                                ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                modifier = Modifier.weight(1f).heightIn(min = 46.dp)
-                            ) {
-                                Text(
-                                    if (openedFromSettings) tr(R.string.sidebar_done) else tr(R.string.guide_start),
-                                    maxLines = 1
-                                )
-                            }
-                        } else {
-                            Button(
-                                onClick = {
-                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = OmniColors.Accent,
-                                    contentColor = OmniColors.OnAccent
-                                ),
-                                modifier = Modifier.weight(1f).heightIn(min = 46.dp)
-                            ) {
-                                Text(tr(R.string.guide_next))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GuideWelcomePage() {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OmniBrandMark(modifier = Modifier.size(54.dp), cornerRadius = 14.dp)
-        Text(
-            tr(R.string.guide_p1_title),
-            color = OmniColors.Ink,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            tr(R.string.guide_p1_subtitle),
-            color = OmniColors.Muted,
-            style = MaterialTheme.typography.bodyMedium
-        )
-    }
-    GuideCardGroup {
-        GuideInfoRow(
-            icon = Icons.Outlined.CloudOff,
-            title = tr(R.string.guide_p1_f1_title),
-            detail = tr(R.string.guide_p1_f1_desc)
-        )
-        HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line, modifier = Modifier.padding(start = 52.dp))
-        GuideInfoRow(
-            icon = Icons.Outlined.Download,
-            title = tr(R.string.guide_p1_f2_title),
-            detail = tr(R.string.guide_p1_f2_desc)
-        )
-        HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line, modifier = Modifier.padding(start = 52.dp))
-        GuideInfoRow(
-            icon = Icons.Outlined.FolderOpen,
-            title = tr(R.string.guide_p1_f3_title),
-            detail = tr(R.string.guide_p1_f3_desc)
-        )
-    }
-}
-
-@Composable
-private fun GuideModelsPage(deviceHardware: DeviceHardwareSnapshot?) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            tr(R.string.guide_p2_title),
-            color = OmniColors.Ink,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            tr(R.string.guide_p2_subtitle),
-            color = OmniColors.Muted,
-            style = MaterialTheme.typography.bodyMedium
-        )
-    }
-    if (deviceHardware != null) {
-        val socSuffix = if (deviceHardware.socLabel.isNotBlank()) " · ${deviceHardware.socLabel}" else ""
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = OmniColors.AccentSoft,
-            border = BorderStroke(0.5.dp, OmniColors.Accent.copy(alpha = 0.3f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(Icons.Outlined.Smartphone, null, tint = OmniColors.Accent, modifier = Modifier.size(20.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        tr(R.string.guide_p2_hw_label),
-                        color = OmniColors.Accent,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                    Text(
-                        "${deviceHardware.localizedSummary()}$socSuffix",
-                        color = OmniColors.Ink,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-        }
-    }
-    GuideCardGroup {
-        GuideInfoRow(
-            icon = Icons.Outlined.Memory,
-            title = tr(R.string.guide_p2_s1_title),
-            detail = tr(R.string.guide_p2_s1_desc)
-        )
-        HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line, modifier = Modifier.padding(start = 52.dp))
-        GuideInfoRow(
-            icon = Icons.Outlined.Public,
-            title = tr(R.string.guide_p2_s2_title),
-            detail = tr(R.string.guide_p2_s2_desc)
-        )
-        HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line, modifier = Modifier.padding(start = 52.dp))
-        GuideInfoRow(
-            icon = Icons.Outlined.FolderOpen,
-            title = tr(R.string.guide_p2_s3_title),
-            detail = tr(R.string.guide_p2_s3_desc)
-        )
-    }
-}
-
-@Composable
-private fun GuideNavigationPage() {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            tr(R.string.guide_p3_title),
-            color = OmniColors.Ink,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            tr(R.string.guide_p3_subtitle),
-            color = OmniColors.Muted,
-            style = MaterialTheme.typography.bodyMedium
-        )
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppDomain.entries.chunked(2).forEach { pair ->
-            Row(
-                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                pair.forEach { domain ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = OmniColors.Surface,
-                        border = BorderStroke(0.5.dp, OmniColors.Line),
-                        modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 78.dp)
-                    ) {
-                        Column(
-                            Modifier.padding(11.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        Spacer(Modifier.weight(1f))
+                        Button(
+                            onClick = if (isLast) controller::finish else controller::next,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = OmniColors.Accent,
+                                contentColor = OmniColors.OnAccent
+                            ),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 38.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                Icon(domain.icon(), null, tint = OmniColors.Accent, modifier = Modifier.size(17.dp))
-                                Text(
-                                    domain.localizedTitle(),
-                                    color = OmniColors.Ink,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                             Text(
-                                domain.localizedDescription(),
-                                color = OmniColors.Muted,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                text = if (isLast) tr(R.string.guide_finish) else tr(R.string.guide_next),
+                                style = MaterialTheme.typography.labelLarge
                             )
                         }
                     }
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
-        }
-    }
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = OmniColors.Field,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            tr(R.string.guide_p3_nav_tip),
-            color = OmniColors.Muted,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(12.dp)
-        )
-    }
-}
-
-@Composable
-private fun GuideTipsPage() {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            tr(R.string.guide_p4_title),
-            color = OmniColors.Ink,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            tr(R.string.guide_p4_subtitle),
-            color = OmniColors.Muted,
-            style = MaterialTheme.typography.bodyMedium
-        )
-    }
-    GuideCardGroup {
-        GuideInfoRow(
-            icon = Icons.Outlined.Forum,
-            title = tr(R.string.guide_p4_t1_title),
-            detail = tr(R.string.guide_p4_t1_desc)
-        )
-        HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line, modifier = Modifier.padding(start = 52.dp))
-        GuideInfoRow(
-            icon = Icons.Outlined.Tune,
-            title = tr(R.string.guide_p4_t2_title),
-            detail = tr(R.string.guide_p4_t2_desc)
-        )
-        HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line, modifier = Modifier.padding(start = 52.dp))
-        GuideInfoRow(
-            icon = Icons.AutoMirrored.Outlined.HelpOutline,
-            title = tr(R.string.guide_p4_t3_title),
-            detail = tr(R.string.guide_p4_t3_desc)
-        )
-    }
-}
-
-@Composable
-private fun GuideCardGroup(content: @Composable () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = OmniColors.Surface,
-        border = BorderStroke(0.5.dp, OmniColors.Line),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun GuideInfoRow(
-    icon: ImageVector,
-    title: String,
-    detail: String
-) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Box(
-            Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(OmniColors.Field),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(icon, null, tint = OmniColors.Accent, modifier = Modifier.size(18.dp))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                title,
-                color = OmniColors.Ink,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                detail,
-                color = OmniColors.Muted,
-                style = MaterialTheme.typography.bodySmall
-            )
         }
     }
 }

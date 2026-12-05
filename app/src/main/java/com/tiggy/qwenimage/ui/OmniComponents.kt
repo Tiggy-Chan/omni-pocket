@@ -115,6 +115,9 @@ fun WorkspaceScaffold(
     titleDropdownCue: Boolean = false,
     onSubtitleClick: (() -> Unit)? = null,
     subtitleDropdownCue: Boolean = false,
+    menuAnchor: SpotlightAnchor? = null,
+    headerAnchor: SpotlightAnchor? = null,
+    actionsAnchor: SpotlightAnchor? = null,
     actions: @Composable RowScope.() -> Unit = {},
     composer: (@Composable (HazeState) -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit
@@ -145,6 +148,9 @@ fun WorkspaceScaffold(
                 titleDropdownCue = titleDropdownCue,
                 onSubtitleClick = onSubtitleClick,
                 subtitleDropdownCue = subtitleDropdownCue,
+                menuAnchor = menuAnchor,
+                headerAnchor = headerAnchor,
+                actionsAnchor = actionsAnchor,
                 actions = actions
             )
         }
@@ -172,6 +178,9 @@ fun WorkspaceTopBar(
     titleDropdownCue: Boolean = false,
     onSubtitleClick: (() -> Unit)? = null,
     subtitleDropdownCue: Boolean = false,
+    menuAnchor: SpotlightAnchor? = null,
+    headerAnchor: SpotlightAnchor? = null,
+    actionsAnchor: SpotlightAnchor? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     Column(Modifier.fillMaxWidth().background(OmniColors.Background).statusBarsPadding()) {
@@ -180,20 +189,21 @@ fun WorkspaceTopBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onMenu != null) {
-                IconButton(onClick = onMenu, modifier = Modifier.size(48.dp)) {
+                val menuMod = if (menuAnchor != null) Modifier.size(48.dp).spotlightAnchor(menuAnchor) else Modifier.size(48.dp)
+                IconButton(onClick = onMenu, modifier = menuMod) {
                     Icon(Icons.Outlined.Menu, tr(R.string.cd_open_sidebar), tint = OmniColors.Muted)
                 }
             } else {
                 Spacer(Modifier.width(12.dp))
             }
             val wholeHeaderClickable = onTitleClick != null && onSubtitleClick == null
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .then(if (wholeHeaderClickable) Modifier.clickable(onClick = onTitleClick!!) else Modifier)
-                    .padding(horizontal = 4.dp, vertical = 4.dp)
-            ) {
+            val headerMod = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(10.dp))
+                .then(if (wholeHeaderClickable) Modifier.clickable(onClick = onTitleClick!!) else Modifier)
+                .then(if (headerAnchor != null) Modifier.spotlightAnchor(headerAnchor) else Modifier)
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+            Column(headerMod) {
                 Row(
                     modifier = if (!wholeHeaderClickable && onTitleClick != null) {
                         Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onTitleClick)
@@ -250,7 +260,11 @@ fun WorkspaceTopBar(
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, content = actions)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = if (actionsAnchor != null) Modifier.spotlightAnchor(actionsAnchor) else Modifier,
+                content = actions
+            )
         }
         HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line)
     }

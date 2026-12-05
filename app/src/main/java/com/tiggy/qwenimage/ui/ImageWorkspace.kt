@@ -254,6 +254,8 @@ fun ImageWorkspace(
         onMenu = onMenu,
         onTitleClick = onSwitchMode,
         titleDropdownCue = onSwitchMode != null,
+        headerAnchor = SpotlightAnchor.WorkspaceModeTitle,
+        actionsAnchor = SpotlightAnchor.ImageEnhanceAction,
         actions = {
             IconButton(onClick = { sheet = ImageSheet.Enhance }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.Layers, tr(R.string.image_enhance_title), tint = OmniColors.Muted, modifier = Modifier.size(20.dp))

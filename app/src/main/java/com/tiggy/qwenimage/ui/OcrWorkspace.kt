@@ -129,7 +129,11 @@ fun OcrWorkspace(
         onTitleClick = onSwitchMode,
         titleDropdownCue = onSwitchMode != null,
         composer = { haze ->
-            OverlayGlass(haze, Modifier.fillMaxWidth(), radius = 22.dp) {
+            OverlayGlass(
+                haze,
+                Modifier.fillMaxWidth().spotlightAnchor(SpotlightAnchor.OcrControls),
+                radius = 22.dp
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

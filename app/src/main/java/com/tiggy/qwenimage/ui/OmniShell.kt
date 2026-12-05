@@ -170,6 +170,27 @@ fun OmniSidebar(
         selectedIds = selectedIds.intersect(valid)
         if (selecting && llmState.conversations.isEmpty()) selecting = false
     }
+    var modesExpandedByTour by remember { mutableStateOf(false) }
+    val spotlightDest = LocalSpotlightController.current?.currentStep?.destination
+    LaunchedEffect(spotlightDest) {
+        when (spotlightDest) {
+            SpotlightDestination.SidebarModesExpanded -> {
+                modesExpanded = true
+                modesExpandedByTour = true
+            }
+            SpotlightDestination.Sidebar -> {
+                modesExpanded = false
+                modesExpandedByTour = false
+            }
+            null -> {
+                if (modesExpandedByTour) {
+                    modesExpanded = false
+                    modesExpandedByTour = false
+                }
+            }
+            else -> Unit
+        }
+    }
     LaunchedEffect(searchQuery, llmState.conversations.firstOrNull()?.id) {
         if (groups.isNotEmpty()) listState.scrollToItem(0)
     }
@@ -183,126 +204,128 @@ fun OmniSidebar(
             .navigationBarsPadding()
             .padding(horizontal = 12.dp)
     ) {
-        // Brand row + compact primary New Chat pill
-        Row(
-            Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OmniBrandMark(modifier = Modifier.size(26.dp), cornerRadius = 7.dp)
-            Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Omni Pocket",
-                    color = OmniColors.Ink,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (appVersion.isNotBlank()) {
+        // Top controls zone: Brand + New Chat + Search/Selection slot
+        Column(Modifier.fillMaxWidth().spotlightAnchor(SpotlightAnchor.SidebarTopControls)) {
+            Row(
+                Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OmniBrandMark(modifier = Modifier.size(26.dp), cornerRadius = 7.dp)
+                Spacer(Modifier.width(9.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Omni Pocket",
+                        color = OmniColors.Ink,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (appVersion.isNotBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onVersionClick(); onNavigated() },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                "v$appVersion",
+                                color = if (hasAppUpdate) OmniColors.Accent else OmniColors.Dim,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp
+                            )
+                            if (hasAppUpdate) UpdateNewBadge()
+                        }
+                    }
+                }
+                Surface(
+                    onClick = {
+                        searchQuery = ""
+                        selecting = false
+                        selectedIds = emptySet()
+                        llmViewModel.createConversation()
+                        onPage(AppPage.Workspace)
+                        onDomain(AppDomain.Conversation)
+                        onNavigated()
+                    },
+                    enabled = llmState.ready,
+                    shape = RoundedCornerShape(10.dp),
+                    color = OmniColors.Raised,
+                    border = BorderStroke(0.5.dp, OmniColors.Line),
+                    modifier = Modifier.heightIn(min = 34.dp)
+                ) {
                     Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onVersionClick(); onNavigated() },
+                        Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        Icon(Icons.Outlined.Add, null, tint = OmniColors.Ink, modifier = Modifier.size(16.dp))
                         Text(
-                            "v$appVersion",
-                            color = if (hasAppUpdate) OmniColors.Accent else OmniColors.Dim,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp
+                            tr(R.string.sidebar_new_chat),
+                            color = OmniColors.Ink,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium
                         )
-                        if (hasAppUpdate) UpdateNewBadge()
                     }
                 }
             }
-            Surface(
-                onClick = {
-                    searchQuery = ""
-                    selecting = false
-                    selectedIds = emptySet()
-                    llmViewModel.createConversation()
-                    onPage(AppPage.Workspace)
-                    onDomain(AppDomain.Conversation)
-                    onNavigated()
-                },
-                enabled = llmState.ready,
-                shape = RoundedCornerShape(10.dp),
-                color = OmniColors.Raised,
-                border = BorderStroke(0.5.dp, OmniColors.Line),
-                modifier = Modifier.heightIn(min = 34.dp)
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(Icons.Outlined.Add, null, tint = OmniColors.Ink, modifier = Modifier.size(16.dp))
-                    Text(
-                        tr(R.string.sidebar_new_chat),
-                        color = OmniColors.Ink,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium
+
+            Spacer(Modifier.height(4.dp))
+
+            // Fixed-height utility slot: Search field or Batch Selection bar (zero layout jump)
+            Box(Modifier.fillMaxWidth().height(40.dp)) {
+                if (selecting) {
+                    val allVisibleSelected = visibleIds.isNotEmpty() && visibleIds.all { it in selectedIds }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = OmniColors.AccentSoft,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Row(
+                            Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    selecting = false
+                                    selectedIds = emptySet()
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Outlined.Close, tr(R.string.common_close), tint = OmniColors.Ink, modifier = Modifier.size(18.dp))
+                            }
+                            Text(
+                                tr(R.string.sidebar_selected_count_fmt, selectedIds.size),
+                                color = OmniColors.Ink,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f).padding(start = 4.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            TextButton(
+                                onClick = {
+                                    selectedIds = if (allVisibleSelected) selectedIds - visibleIds else selectedIds + visibleIds
+                                },
+                                enabled = visibleIds.isNotEmpty()
+                            ) {
+                                Text(
+                                    if (allVisibleSelected) tr(R.string.sidebar_unselect_all) else tr(R.string.sidebar_select_all),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = OmniColors.Accent
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    SidebarSearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = tr(R.string.sidebar_search_chats),
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
-            }
-        }
-
-        Spacer(Modifier.height(4.dp))
-
-        // Fixed-height utility slot: Search field or Batch Selection bar (zero layout jump)
-        Box(Modifier.fillMaxWidth().height(40.dp)) {
-            if (selecting) {
-                val allVisibleSelected = visibleIds.isNotEmpty() && visibleIds.all { it in selectedIds }
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = OmniColors.AccentSoft,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Row(
-                        Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = {
-                                selecting = false
-                                selectedIds = emptySet()
-                            },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(Icons.Outlined.Close, tr(R.string.common_close), tint = OmniColors.Ink, modifier = Modifier.size(18.dp))
-                        }
-                        Text(
-                            tr(R.string.sidebar_selected_count_fmt, selectedIds.size),
-                            color = OmniColors.Ink,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f).padding(start = 4.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        TextButton(
-                            onClick = {
-                                selectedIds = if (allVisibleSelected) selectedIds - visibleIds else selectedIds + visibleIds
-                            },
-                            enabled = visibleIds.isNotEmpty()
-                        ) {
-                            Text(
-                                if (allVisibleSelected) tr(R.string.sidebar_unselect_all) else tr(R.string.sidebar_select_all),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = OmniColors.Accent
-                            )
-                        }
-                    }
-                }
-            } else {
-                SidebarSearchField(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    placeholder = tr(R.string.sidebar_search_chats),
-                    modifier = Modifier.fillMaxSize()
-                )
             }
         }
 
@@ -322,54 +345,55 @@ fun OmniSidebar(
                 onPage(AppPage.Workspace)
                 onDomain(picked)
                 onNavigated()
-            }
+            },
+            modifier = Modifier.spotlightAnchor(SpotlightAnchor.SidebarModeSwitcher)
         )
 
         Spacer(Modifier.height(10.dp))
 
-        // Conversation list section header
-        val matchedCount = visibleIds.size
-        Row(
-            Modifier.fillMaxWidth().padding(start = 6.dp, end = 2.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                if (searchQuery.isNotBlank()) tr(R.string.sidebar_search_count_fmt, matchedCount)
-                else tr(R.string.sidebar_chats_count_fmt, llmState.conversations.size),
-                color = OmniColors.Dim,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.weight(1f)
-            )
-            if (llmState.conversations.size > 1 || selecting) {
-                Surface(
-                    onClick = {
-                        if (selecting) {
-                            selecting = false
-                            selectedIds = emptySet()
-                        } else {
-                            selecting = true
-                            selectedIds = emptySet()
-                        }
-                    },
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color.Transparent
-                ) {
-                    Text(
-                        if (selecting) tr(R.string.sidebar_done) else tr(R.string.sidebar_manage),
-                        color = if (selecting) OmniColors.Accent else OmniColors.Muted,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+        // Conversation list section header + history viewport (~60-68% of sidebar height)
+        Column(Modifier.weight(1f).fillMaxWidth().spotlightAnchor(SpotlightAnchor.SidebarConversations)) {
+            val matchedCount = visibleIds.size
+            Row(
+                Modifier.fillMaxWidth().padding(start = 6.dp, end = 2.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (searchQuery.isNotBlank()) tr(R.string.sidebar_search_count_fmt, matchedCount)
+                    else tr(R.string.sidebar_chats_count_fmt, llmState.conversations.size),
+                    color = OmniColors.Dim,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                if (llmState.conversations.size > 1 || selecting) {
+                    Surface(
+                        onClick = {
+                            if (selecting) {
+                                selecting = false
+                                selectedIds = emptySet()
+                            } else {
+                                selecting = true
+                                selectedIds = emptySet()
+                            }
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.Transparent
+                    ) {
+                        Text(
+                            if (selecting) tr(R.string.sidebar_done) else tr(R.string.sidebar_manage),
+                            color = if (selecting) OmniColors.Accent else OmniColors.Muted,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
-        }
 
-        // Primary Conversation / Dialog History Viewport (~60-68% of sidebar height)
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
             if (groups.isEmpty() && searchQuery.isNotBlank()) {
                 item(key = "search-empty") {
                     Column(
@@ -453,6 +477,7 @@ fun OmniSidebar(
                 Spacer(Modifier.height(6.dp))
             }
         }
+        }
 
         HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line)
 
@@ -529,7 +554,10 @@ fun OmniSidebar(
             }
         } else {
             Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .spotlightAnchor(SpotlightAnchor.SidebarBottomDock)
+                    .padding(top = 6.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -686,14 +714,15 @@ private fun CompactModeSwitcher(
     activity: WorkspaceActivity,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
-    onSelectDomain: (AppDomain) -> Unit
+    onSelectDomain: (AppDomain) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val activeRunningCount = activity.running.size
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = OmniColors.Raised,
         border = BorderStroke(0.5.dp, OmniColors.Line),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(
