@@ -257,10 +257,12 @@ fun LlmChatScreen(
         title = conversationTitle,
         subtitle = modelName,
         onMenu = onMenu,
+        onSubtitleClick = { if (!state.busy) picking = true },
+        subtitleDropdownCue = true,
         actions = {
             if (conversation != null && conversation.messages.isNotEmpty() && !state.busy) {
                 Box {
-                    IconButton(onClick = { showExportMenu = true }, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = { showExportMenu = true }, modifier = Modifier.width(42.dp).height(48.dp)) {
                         Icon(
                             Icons.Outlined.Share,
                             tr(R.string.export_action),
@@ -303,7 +305,7 @@ fun LlmChatScreen(
                 }
             }
             if (transcribeViewModel != null && speechViewModel != null) {
-                IconButton(onClick = { showLiveCall = true }, enabled = !state.busy, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = { showLiveCall = true }, enabled = !state.busy, modifier = Modifier.width(42.dp).height(48.dp)) {
                     Icon(
                         Icons.Outlined.Call,
                         tr(R.string.live_call_title),
@@ -313,7 +315,7 @@ fun LlmChatScreen(
                 }
             }
             val hasCustomPrompt = !conversation?.systemPrompt.isNullOrBlank()
-            IconButton(onClick = { editingSystemPrompt = true }, enabled = !state.busy, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = { editingSystemPrompt = true }, enabled = !state.busy, modifier = Modifier.width(42.dp).height(48.dp)) {
                 Box(
                     Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (hasCustomPrompt) OmniColors.AccentSoft else Color.Transparent),
@@ -326,7 +328,7 @@ fun LlmChatScreen(
                     )
                 }
             }
-            IconButton(onClick = { viewModel.setThinking(!thinking) }, enabled = !state.busy, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = { viewModel.setThinking(!thinking) }, enabled = !state.busy, modifier = Modifier.width(42.dp).height(48.dp)) {
                 Box(
                     Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (thinking) OmniColors.AccentSoft else Color.Transparent),
@@ -499,7 +501,8 @@ private fun Transcript(
         if (messages.isEmpty()) {
             item {
                 Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OmniBrandMark(modifier = Modifier.size(40.dp), cornerRadius = 11.dp)
                         Text(tr(R.string.chat_start_title), color = OmniColors.Ink, style = MaterialTheme.typography.titleMedium)
                         if (state.ready && !state.modelReady) {
                             Text(tr(R.string.chat_start_subtitle), color = OmniColors.Muted, style = MaterialTheme.typography.bodyMedium)

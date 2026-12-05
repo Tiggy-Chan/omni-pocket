@@ -113,7 +113,8 @@ fun VideoWorkspace(
     state: QwenUiState,
     viewModel: QwenViewModel,
     onMenu: (() -> Unit)?,
-    onModels: () -> Unit
+    onModels: () -> Unit,
+    onSwitchMode: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -165,6 +166,8 @@ fun VideoWorkspace(
         title = tr(R.string.nav_video),
         subtitle = if (ready) tr(R.string.common_on_device_tag, modelLabel) else tr(R.string.common_model_not_ready_tag, modelLabel),
         onMenu = onMenu,
+        onTitleClick = onSwitchMode,
+        titleDropdownCue = onSwitchMode != null,
         composer = { haze ->
             val status: (@Composable () -> Unit)? = if (firstFrame != null || parameterError != null || taskError != null) ({
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -15,6 +15,7 @@ import com.tiggy.qwenimage.data.AppLanguage
 import com.tiggy.qwenimage.data.AppLanguageManager
 import com.tiggy.qwenimage.data.BenchmarkModality
 import com.tiggy.qwenimage.data.CoTMode
+import com.tiggy.qwenimage.data.ConversationTimeBucket
 import com.tiggy.qwenimage.data.DeviceFitLevel
 import com.tiggy.qwenimage.data.DeviceHardwareSnapshot
 import com.tiggy.qwenimage.data.EvidenceTier
@@ -87,6 +88,27 @@ fun AppDomain.localizedTitle(): String = when (this) {
     AppDomain.VoiceStudio -> tr(R.string.nav_voice)
     AppDomain.TranscribeStudio -> tr(R.string.nav_transcribe)
     AppDomain.OcrStudio -> tr(R.string.nav_ocr)
+}
+
+@Composable
+fun AppDomain.localizedDescription(): String = when (this) {
+    AppDomain.Conversation -> tr(R.string.mode_desc_chat)
+    AppDomain.Decision -> tr(R.string.mode_desc_decision)
+    AppDomain.ImageStudio -> tr(R.string.mode_desc_image)
+    AppDomain.MusicStudio -> tr(R.string.mode_desc_music)
+    AppDomain.VideoStudio -> tr(R.string.mode_desc_video)
+    AppDomain.VoiceStudio -> tr(R.string.mode_desc_voice)
+    AppDomain.TranscribeStudio -> tr(R.string.mode_desc_transcribe)
+    AppDomain.OcrStudio -> tr(R.string.mode_desc_ocr)
+}
+
+@Composable
+fun ConversationTimeBucket.localizedLabel(): String = when (this) {
+    ConversationTimeBucket.Pinned -> tr(R.string.sidebar_bucket_pinned)
+    ConversationTimeBucket.Today -> tr(R.string.sidebar_bucket_today)
+    ConversationTimeBucket.Yesterday -> tr(R.string.sidebar_bucket_yesterday)
+    ConversationTimeBucket.Last7Days -> tr(R.string.sidebar_bucket_last7)
+    ConversationTimeBucket.Older -> tr(R.string.sidebar_bucket_older)
 }
 
 @Composable

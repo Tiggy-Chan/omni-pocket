@@ -70,7 +70,12 @@ private const val MAX_SCORE_LEVELS = 10
 private val slotLabels: List<String> by lazy { decisionSlotLabels() }
 
 @Composable
-fun DecisionScreen(viewModel: DecisionViewModel, onMenu: (() -> Unit)?, onModels: () -> Unit) {
+fun DecisionScreen(
+    viewModel: DecisionViewModel,
+    onMenu: (() -> Unit)?,
+    onModels: () -> Unit,
+    onSwitchMode: (() -> Unit)? = null
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var pickingModel by remember { mutableStateOf(false) }
     var showExportMenu by remember { mutableStateOf(false) }
@@ -94,6 +99,8 @@ fun DecisionScreen(viewModel: DecisionViewModel, onMenu: (() -> Unit)?, onModels
         title = tr(R.string.nav_decision),
         subtitle = tr(R.string.common_on_device_tag, activeModelName) + if (state.loaded) tr(R.string.decision_loaded_suffix) else "",
         onMenu = onMenu,
+        onTitleClick = onSwitchMode,
+        titleDropdownCue = onSwitchMode != null,
         actions = {
             val result = state.result
             if (result != null && !state.busy) {

@@ -66,6 +66,7 @@ import com.tiggy.qwenimage.data.AppDomain
 import com.tiggy.qwenimage.data.AppUpdateManager
 import com.tiggy.qwenimage.data.AppUpdateUiState
 import com.tiggy.qwenimage.data.HubModelType
+import com.tiggy.qwenimage.data.OnboardingPreferences
 import com.tiggy.qwenimage.data.TaskDomain
 import com.tiggy.qwenimage.data.formatBytesCompact
 import kotlinx.coroutines.launch
@@ -95,11 +96,15 @@ fun QwenApp(
     val transcribeState by transcribeViewModel.state.collectAsStateWithLifecycle()
     val ocrState by ocrViewModel.state.collectAsStateWithLifecycle()
     val enhanceState by imageEnhanceViewModel.state.collectAsStateWithLifecycle()
+    val hubState by hubViewModel.state.collectAsStateWithLifecycle()
     val updateState by AppUpdateManager.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val appVersion = remember(context) { AppUpdateManager.currentAppVersion(context) }
     var page by rememberSaveable { mutableStateOf(AppPage.Workspace) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
+    var showModeSheet by remember { mutableStateOf(false) }
+    var showOnboarding by rememberSaveable { mutableStateOf(!OnboardingPreferences.hasCompleted(context)) }
+    var onboardingFromSettings by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -158,7 +163,12 @@ fun QwenApp(
                 imageEnhanceViewModel = imageEnhanceViewModel,
                 onMenu = openMenu,
                 onPreview = { previewImagePath = it },
-                onPage = { page = it }
+                onPage = { page = it },
+                onSwitchMode = { showModeSheet = true },
+                onOpenGuide = {
+                    onboardingFromSettings = true
+                    showOnboarding = true
+                }
             )
         }
         BackHandler(enabled = !wide && drawer.isOpen) { scope.launch { drawer.close() } }
@@ -175,13 +185,30 @@ fun QwenApp(
                 scrimColor = LocalOmniPalette.current.scrim,
                 drawerContent = {
                     ModalDrawerSheet(
-                        modifier = Modifier.width(296.dp),
+                        modifier = Modifier.width(SidebarWidth),
                         drawerContainerColor = OmniColors.Sidebar,
                         drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
                         windowInsets = androidx.compose.foundation.layout.WindowInsets(0)
                     ) { sidebar() }
                 }
             ) { destination() }
+        }
+        if (showOnboarding) {
+            OnboardingGuideOverlay(
+                deviceHardware = hubState.deviceHardware,
+                openedFromSettings = onboardingFromSettings,
+                onFinish = {
+                    OnboardingPreferences.markCompleted(context)
+                    showOnboarding = false
+                    onboardingFromSettings = false
+                },
+                onOpenModels = {
+                    OnboardingPreferences.markCompleted(context)
+                    showOnboarding = false
+                    onboardingFromSettings = false
+                    page = AppPage.Models
+                }
+            )
         }
     }
 
@@ -197,6 +224,19 @@ fun QwenApp(
 
     previewImagePath?.let { path ->
         ImagePreviewDialog(path, viewModel, onDismiss = { previewImagePath = null })
+    }
+
+    if (showModeSheet) {
+        WorkspaceModeSheet(
+            currentDomain = state.domain,
+            activity = activity,
+            onSelect = { picked ->
+                showModeSheet = false
+                viewModel.setDomain(picked)
+                page = AppPage.Workspace
+            },
+            onDismiss = { showModeSheet = false }
+        )
     }
 
     if (updateState.showDialog && updateState.latest != null) {
@@ -336,7 +376,9 @@ private fun Destination(
     imageEnhanceViewModel: ImageEnhanceViewModel,
     onMenu: (() -> Unit)?,
     onPreview: (String) -> Unit,
-    onPage: (AppPage) -> Unit
+    onPage: (AppPage) -> Unit,
+    onSwitchMode: () -> Unit,
+    onOpenGuide: () -> Unit
 ) {
     when (page) {
         AppPage.Workspace -> when (state.domain) {
@@ -349,18 +391,41 @@ private fun Destination(
                 onModels = { onPage(AppPage.Models) },
                 onManageKnowledgeBases = { onPage(AppPage.KnowledgeBase) }
             )
-            AppDomain.Decision -> DecisionScreen(decisionViewModel, onMenu, onModels = { onPage(AppPage.Models) })
+            AppDomain.Decision -> DecisionScreen(
+                viewModel = decisionViewModel,
+                onMenu = onMenu,
+                onModels = { onPage(AppPage.Models) },
+                onSwitchMode = onSwitchMode
+            )
             AppDomain.ImageStudio -> ImageWorkspace(
                 state = state,
                 viewModel = viewModel,
                 enhanceViewModel = imageEnhanceViewModel,
                 onMenu = onMenu,
                 onPreview = onPreview,
-                onModels = { onPage(AppPage.Models) }
+                onModels = { onPage(AppPage.Models) },
+                onSwitchMode = onSwitchMode
             )
-            AppDomain.MusicStudio -> MusicWorkspace(state, viewModel, onMenu, onModels = { onPage(AppPage.Models) })
-            AppDomain.VideoStudio -> VideoWorkspace(state, viewModel, onMenu, onModels = { onPage(AppPage.Models) })
-            AppDomain.VoiceStudio -> SpeechWorkspace(speechViewModel, onMenu, onModels = { onPage(AppPage.Models) })
+            AppDomain.MusicStudio -> MusicWorkspace(
+                state = state,
+                viewModel = viewModel,
+                onMenu = onMenu,
+                onModels = { onPage(AppPage.Models) },
+                onSwitchMode = onSwitchMode
+            )
+            AppDomain.VideoStudio -> VideoWorkspace(
+                state = state,
+                viewModel = viewModel,
+                onMenu = onMenu,
+                onModels = { onPage(AppPage.Models) },
+                onSwitchMode = onSwitchMode
+            )
+            AppDomain.VoiceStudio -> SpeechWorkspace(
+                viewModel = speechViewModel,
+                onMenu = onMenu,
+                onModels = { onPage(AppPage.Models) },
+                onSwitchMode = onSwitchMode
+            )
             AppDomain.TranscribeStudio -> TranscribeWorkspace(
                 viewModel = transcribeViewModel,
                 onMenu = onMenu,
@@ -370,7 +435,8 @@ private fun Destination(
                     llmViewModel.updateDraft(prompt)
                     viewModel.setDomain(AppDomain.Conversation)
                     onPage(AppPage.Workspace)
-                }
+                },
+                onSwitchMode = onSwitchMode
             )
             AppDomain.OcrStudio -> OcrWorkspace(
                 viewModel = ocrViewModel,
@@ -384,7 +450,8 @@ private fun Destination(
                 },
                 onImportToKnowledgeBase = { uri ->
                     kbViewModel.importDocument(uri)
-                }
+                },
+                onSwitchMode = onSwitchMode
             )
         }
         AppPage.KnowledgeBase -> KnowledgeBasePage(
@@ -467,7 +534,7 @@ private fun Destination(
                 }
             }
         )
-        AppPage.Settings -> SettingsPage(state, viewModel, llmViewModel, decisionViewModel, hubViewModel, speechViewModel, onMenu)
+        AppPage.Settings -> SettingsPage(state, viewModel, llmViewModel, decisionViewModel, hubViewModel, speechViewModel, onMenu, onOpenGuide = onOpenGuide)
         AppPage.About -> AboutPage(onMenu)
     }
 }

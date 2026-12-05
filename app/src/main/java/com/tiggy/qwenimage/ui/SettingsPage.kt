@@ -102,7 +102,8 @@ fun SettingsPage(
     decisionViewModel: DecisionViewModel,
     hubViewModel: ModelHubViewModel,
     speechViewModel: SpeechViewModel,
-    onMenu: (() -> Unit)?
+    onMenu: (() -> Unit)?,
+    onOpenGuide: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val localized = LocalLocalizedContext.current
@@ -271,6 +272,20 @@ fun SettingsPage(
                                             showStorageSheet = true
                                         }) {
                                             Text(tr(R.string.common_change))
+                                        }
+                                    }
+                                )
+                                HorizontalDivider(thickness = 0.5.dp, color = OmniColors.Line)
+                            }
+                            item(key = "help-guide") {
+                                SectionLabel(tr(R.string.settings_help_section), Modifier.padding(top = 18.dp))
+                                SettingRow(
+                                    title = tr(R.string.settings_onboarding_guide),
+                                    detail = tr(R.string.settings_onboarding_guide_detail),
+                                    onClick = onOpenGuide,
+                                    trailing = {
+                                        TextButton(onClick = onOpenGuide) {
+                                            Text(tr(R.string.common_open))
                                         }
                                     }
                                 )

@@ -111,6 +111,10 @@ fun WorkspaceScaffold(
     title: String,
     subtitle: String? = null,
     onMenu: (() -> Unit)? = null,
+    onTitleClick: (() -> Unit)? = null,
+    titleDropdownCue: Boolean = false,
+    onSubtitleClick: (() -> Unit)? = null,
+    subtitleDropdownCue: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     composer: (@Composable (HazeState) -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit
@@ -133,7 +137,16 @@ fun WorkspaceScaffold(
             }
         }
         Box(Modifier.fillMaxWidth().align(Alignment.TopCenter).onSizeChanged { topHeight = it.height }) {
-            WorkspaceTopBar(title, subtitle, onMenu, actions)
+            WorkspaceTopBar(
+                title = title,
+                subtitle = subtitle,
+                onMenu = onMenu,
+                onTitleClick = onTitleClick,
+                titleDropdownCue = titleDropdownCue,
+                onSubtitleClick = onSubtitleClick,
+                subtitleDropdownCue = subtitleDropdownCue,
+                actions = actions
+            )
         }
         Box(
             Modifier.fillMaxWidth().align(Alignment.BottomCenter)
@@ -155,6 +168,10 @@ fun WorkspaceTopBar(
     title: String,
     subtitle: String? = null,
     onMenu: (() -> Unit)? = null,
+    onTitleClick: (() -> Unit)? = null,
+    titleDropdownCue: Boolean = false,
+    onSubtitleClick: (() -> Unit)? = null,
+    subtitleDropdownCue: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     Column(Modifier.fillMaxWidth().background(OmniColors.Background).statusBarsPadding()) {
@@ -169,12 +186,68 @@ fun WorkspaceTopBar(
             } else {
                 Spacer(Modifier.width(12.dp))
             }
-            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                Text(title, color = OmniColors.Ink, style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val wholeHeaderClickable = onTitleClick != null && onSubtitleClick == null
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .then(if (wholeHeaderClickable) Modifier.clickable(onClick = onTitleClick!!) else Modifier)
+                    .padding(horizontal = 4.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = if (!wholeHeaderClickable && onTitleClick != null) {
+                        Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onTitleClick)
+                    } else {
+                        Modifier
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        title,
+                        color = OmniColors.Ink,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (titleDropdownCue) {
+                        Icon(
+                            Icons.Outlined.ExpandMore,
+                            contentDescription = null,
+                            tint = OmniColors.Dim,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
                 if (!subtitle.isNullOrBlank()) {
-                    Text(subtitle, color = OmniColors.Dim, style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(
+                        modifier = if (onSubtitleClick != null) {
+                            Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onSubtitleClick)
+                        } else {
+                            Modifier
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            subtitle,
+                            color = OmniColors.Dim,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (subtitleDropdownCue) {
+                            Icon(
+                                Icons.Outlined.ExpandMore,
+                                contentDescription = null,
+                                tint = OmniColors.Dim,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, content = actions)

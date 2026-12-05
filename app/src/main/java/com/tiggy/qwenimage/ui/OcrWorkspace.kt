@@ -83,7 +83,8 @@ fun OcrWorkspace(
     onMenu: (() -> Unit)?,
     onModels: () -> Unit,
     onAskInChat: (String) -> Unit,
-    onImportToKnowledgeBase: (Uri) -> Unit
+    onImportToKnowledgeBase: (Uri) -> Unit,
+    onSwitchMode: (() -> Unit)? = null
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -94,7 +95,7 @@ fun OcrWorkspace(
 
     val activeModel = state.activeModel
     val ready = activeModel?.ready == true
-    val modelLabel = activeModel?.name ?: "PaddleOCR-VL 1.8"
+    val modelLabel = activeModel?.name ?: "PaddleOCR-VL 1.5"
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.scanImageUri(uri)
@@ -125,6 +126,8 @@ fun OcrWorkspace(
         title = tr(R.string.nav_ocr),
         subtitle = if (ready) tr(R.string.common_on_device_tag, modelLabel) else tr(R.string.common_model_not_ready_tag, modelLabel),
         onMenu = onMenu,
+        onTitleClick = onSwitchMode,
+        titleDropdownCue = onSwitchMode != null,
         composer = {
             Column(
                 modifier = Modifier

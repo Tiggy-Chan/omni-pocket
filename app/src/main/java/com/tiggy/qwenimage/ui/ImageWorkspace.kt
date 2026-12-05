@@ -39,7 +39,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.Hd
-import androidx.compose.material.icons.outlined.PhotoFilter
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tune
@@ -127,7 +127,8 @@ fun ImageWorkspace(
     enhanceViewModel: ImageEnhanceViewModel,
     onMenu: (() -> Unit)?,
     onPreview: (String) -> Unit,
-    onModels: () -> Unit
+    onModels: () -> Unit,
+    onSwitchMode: (() -> Unit)? = null
 ) {
     val enhanceState by enhanceViewModel.state.collectAsStateWithLifecycle()
     val backend = state.imageBackend
@@ -251,9 +252,11 @@ fun ImageWorkspace(
         title = tr(R.string.nav_image),
         subtitle = backendLabel,
         onMenu = onMenu,
+        onTitleClick = onSwitchMode,
+        titleDropdownCue = onSwitchMode != null,
         actions = {
             IconButton(onClick = { sheet = ImageSheet.Enhance }, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Outlined.PhotoFilter, tr(R.string.image_enhance_title), tint = OmniColors.Muted, modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.Layers, tr(R.string.image_enhance_title), tint = OmniColors.Muted, modifier = Modifier.size(20.dp))
             }
         },
         composer = { haze ->

@@ -107,7 +107,8 @@ private sealed interface SpeechBlock {
 fun SpeechWorkspace(
     viewModel: SpeechViewModel,
     onMenu: (() -> Unit)?,
-    onModels: () -> Unit
+    onModels: () -> Unit,
+    onSwitchMode: (() -> Unit)? = null
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val settings = state.settings
@@ -155,6 +156,8 @@ fun SpeechWorkspace(
         title = tr(R.string.nav_voice),
         subtitle = if (ready) tr(R.string.common_on_device_tag, modelLabel) else tr(R.string.common_model_not_ready_tag, modelLabel),
         onMenu = onMenu,
+        onTitleClick = onSwitchMode,
+        titleDropdownCue = onSwitchMode != null,
         composer = { haze ->
             val showContextStrip = settings.mode == SpeechTaskMode.Clone ||
                 settings.mode == SpeechTaskMode.Design ||

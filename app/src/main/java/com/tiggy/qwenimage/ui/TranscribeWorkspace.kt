@@ -88,7 +88,8 @@ fun TranscribeWorkspace(
     viewModel: TranscribeViewModel,
     onMenu: (() -> Unit)?,
     onModels: () -> Unit,
-    onSummarizeInChat: (String) -> Unit
+    onSummarizeInChat: (String) -> Unit,
+    onSwitchMode: (() -> Unit)? = null
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -123,6 +124,8 @@ fun TranscribeWorkspace(
         title = tr(R.string.nav_transcribe),
         subtitle = if (ready) tr(R.string.common_on_device_tag, modelLabel) else tr(R.string.common_model_not_ready_tag, modelLabel),
         onMenu = onMenu,
+        onTitleClick = onSwitchMode,
+        titleDropdownCue = onSwitchMode != null,
         actions = {
             IconButton(onClick = { sheet = TranscribeSheet.Params }) {
                 Icon(Icons.Outlined.Tune, tr(R.string.common_params), tint = OmniColors.Muted)

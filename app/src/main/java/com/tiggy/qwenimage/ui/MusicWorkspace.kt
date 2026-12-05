@@ -143,7 +143,8 @@ fun MusicWorkspace(
     state: QwenUiState,
     viewModel: QwenViewModel,
     onMenu: (() -> Unit)?,
-    onModels: () -> Unit
+    onModels: () -> Unit,
+    onSwitchMode: (() -> Unit)? = null
 ) {
     val settings = state.musicSettings
     val task = state.musicTask
@@ -175,6 +176,8 @@ fun MusicWorkspace(
         title = tr(R.string.nav_music),
         subtitle = if (ready) tr(R.string.common_on_device_tag, modelLabel) else tr(R.string.common_model_not_ready_tag, modelLabel),
         onMenu = onMenu,
+        onTitleClick = onSwitchMode,
+        titleDropdownCue = onSwitchMode != null,
         composer = { haze ->
             val status: (@Composable () -> Unit)? = if (composerError != null) ({
                 Text(composerError, color = OmniColors.Danger, style = MaterialTheme.typography.bodySmall)
