@@ -128,16 +128,14 @@ fun OcrWorkspace(
         onMenu = onMenu,
         onTitleClick = onSwitchMode,
         titleDropdownCue = onSwitchMode != null,
-        composer = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(OmniColors.Surface.copy(alpha = 0.94f))
-                    .border(0.5.dp, OmniColors.Line)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+        composer = { haze ->
+            OverlayGlass(haze, Modifier.fillMaxWidth(), radius = 22.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 state.error?.let { err ->
                     Row(
                         modifier = Modifier
@@ -230,6 +228,7 @@ fun OcrWorkspace(
                         .clickable { showModelSheet = true }
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
+                }
             }
         }
     ) { padding ->

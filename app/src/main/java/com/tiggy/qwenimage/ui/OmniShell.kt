@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -151,6 +152,7 @@ fun OmniSidebar(
     var renameFor by remember { mutableStateOf<LlmConversation?>(null) }
     var deleteFor by remember { mutableStateOf<LlmConversation?>(null) }
     var confirmBatchDelete by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
 
     val defaultNewChatTitle = tr(R.string.sidebar_new_chat)
     val groups = remember(llmState.conversations, searchQuery, defaultNewChatTitle) {
@@ -167,6 +169,9 @@ fun OmniSidebar(
         val valid = llmState.conversations.map { it.id }.toSet()
         selectedIds = selectedIds.intersect(valid)
         if (selecting && llmState.conversations.isEmpty()) selecting = false
+    }
+    LaunchedEffect(searchQuery, llmState.conversations.firstOrNull()?.id) {
+        if (groups.isNotEmpty()) listState.scrollToItem(0)
     }
 
     Column(
@@ -214,6 +219,7 @@ fun OmniSidebar(
             }
             Surface(
                 onClick = {
+                    searchQuery = ""
                     selecting = false
                     selectedIds = emptySet()
                     llmViewModel.createConversation()
@@ -360,7 +366,8 @@ fun OmniSidebar(
 
         // Primary Conversation / Dialog History Viewport (~60-68% of sidebar height)
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth(),
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             if (groups.isEmpty() && searchQuery.isNotBlank()) {
@@ -452,7 +459,7 @@ fun OmniSidebar(
         // Bottom Context Bar: Batch Action Bar while selecting, or Compact 5-item Utility Dock
         if (selecting) {
             val selectedConversations = llmState.conversations.filter { it.id in selectedIds }
-            val anyUnpinned = selectedConversations.any { !it.pinned }
+            val shouldPin = selectedConversations.isEmpty() || selectedConversations.any { !it.pinned }
             Row(
                 Modifier.fillMaxWidth().height(58.dp).padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -460,7 +467,7 @@ fun OmniSidebar(
             ) {
                 Surface(
                     onClick = {
-                        llmViewModel.setConversationsPinned(selectedIds, anyUnpinned)
+                        llmViewModel.setConversationsPinned(selectedIds, shouldPin)
                         selecting = false
                         selectedIds = emptySet()
                     },
@@ -483,7 +490,7 @@ fun OmniSidebar(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            if (anyUnpinned) tr(R.string.sidebar_pin) else tr(R.string.sidebar_unpin),
+                            if (shouldPin) tr(R.string.sidebar_pin) else tr(R.string.sidebar_unpin),
                             color = if (selectedIds.isNotEmpty()) OmniColors.Ink else OmniColors.Dim,
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1

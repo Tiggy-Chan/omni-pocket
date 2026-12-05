@@ -131,16 +131,14 @@ fun TranscribeWorkspace(
                 Icon(Icons.Outlined.Tune, tr(R.string.common_params), tint = OmniColors.Muted)
             }
         },
-        composer = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(OmniColors.Surface.copy(alpha = 0.94f))
-                    .border(0.5.dp, OmniColors.Line)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+        composer = { haze ->
+            OverlayGlass(haze, Modifier.fillMaxWidth(), radius = 22.dp) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                 state.error?.let { err ->
                     Row(
                         modifier = Modifier
@@ -260,6 +258,7 @@ fun TranscribeWorkspace(
                                 .padding(horizontal = 6.dp, vertical = 4.dp)
                         )
                     }
+                }
                 }
             }
         }
